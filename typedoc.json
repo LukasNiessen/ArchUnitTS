@@ -25,7 +25,7 @@
 	"gitRevision": "main",
 	"gitRemote": "origin",
 	"categorizeByGroup": true,
-	"categoryOrder": ["Files", "Metrics", "Slices", "Testing", "Common", "*"],
+	"categoryOrder": ["Files", "Metrics", "Slices", "Graph", "Reporting", "Testing", "Common", "*"],
 	"sort": ["source-order", "alphabetical"],
 	"kindSortOrder": [
 		"Project",
