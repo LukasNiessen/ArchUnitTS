@@ -115,6 +115,33 @@ it('should generate dependency graph reports', async () => {
 });
 ```
 
+Publish architecture rules as a JUnit XML report. GitLab, Jenkins, and Azure DevOps read this format and show each rule as a test. With `failOnViolation: true`, the test fails after the file has been written.
+
+```typescript
+import { junitReport, projectFiles } from 'archunit';
+
+it('should write the architecture JUnit report', async () => {
+  await junitReport({
+    name: 'Architecture',
+    outputPath: 'reports/archunit-junit.xml',
+    failOnViolation: true,
+  })
+    .add(
+      'presentation must not depend on database',
+      projectFiles()
+        .inFolder('src/presentation/**')
+        .shouldNot()
+        .dependOnFiles()
+        .inFolder('src/database/**')
+    )
+    .add(
+      'services are free of cycles',
+      projectFiles().inFolder('src/services/**').should().haveNoCycles()
+    )
+    .export();
+});
+```
+
 In your `gitlab-ci.yml`:
 
 ```yml
@@ -123,8 +150,21 @@ test:
     - npm test
   artifacts:
     when: always
+    reports:
+      junit: reports/archunit-junit.xml
     paths:
       - reports
+```
+
+On GitHub Actions, upload the same file as an artifact:
+
+```yaml
+- name: Upload architecture reports
+  if: always()
+  uses: actions/upload-artifact@v4
+  with:
+    name: architecture-reports
+    path: reports/
 ```
 
 ## 🚐 Setup 
@@ -463,6 +503,43 @@ await MetricsExporter.exportComprehensiveAsHTML(undefined, {
 ```
 
 The export functionality can be customized, for example by specifying an output path and custom CSS. Thanks to this, it's also very easy to include generated reports into your deploy process of, let's say, your GitHub page or GitLab page.
+
+### JUnit XML
+
+`junitReport()` runs architecture rules and writes a JUnit XML file. Each rule becomes one `testcase`. Violations are `failure` entries, and an unexpected exception is an `error` entry. CI systems can then list the rules next to the unit tests.
+
+```typescript
+import { junitReport, projectFiles } from 'archunit';
+
+const report = await junitReport({
+  name: 'Architecture',
+  classname: 'archunit.rules',
+  outputPath: 'reports/archunit-junit.xml',
+})
+  .add(
+    'presentation must not depend on database',
+    projectFiles()
+      .inFolder('src/presentation/**')
+      .shouldNot()
+      .dependOnFiles()
+      .inFolder('src/database/**'),
+    'archunit.layers'
+  )
+  .export();
+
+console.log(`${report.failures} failing rule(s)`);
+```
+
+Useful options:
+
+- `name` sets the `<testsuite>` name. The default is `ArchUnitTS`.
+- `classname` is the default JUnit classname. The default is `archunit`. Pass a third argument to `add()` to override it for one rule.
+- `outputPath` is used by `export()` when that call does not receive a path.
+- `checkOptions` is forwarded to every rule, including `allowEmptyTests` and `logging`.
+- `failOnViolation` throws after the file is written when any rule fails or errors.
+- `toXml()` returns the document without writing a file.
+
+See [src/reporting/README.md](src/reporting/README.md) for the full report shape.
 
 ## 🔎 Pattern Matching System
 
@@ -1250,6 +1327,7 @@ Here's how ArchUnitTS compares to other TypeScript architecture testing librarie
 | **Testing Framework Integration** | ✅ Universal (Jest, Vitest, Jasmine, Mocha, etc.) | ⚠️ Jest only          | ❌ CLI/API, no matcher        | ⚠️ Basic           |
 | **Dependency Graph Reports**      | ✅ DOT, Mermaid, D2, CSV, JSON, HTML              | ❌ No                 | ✅ Extensive CLI reports      | ❌ No              |
 | **HTML Report Generation**        | ✅ Rich dashboards                                | ❌ No                 | ⚠️ Dependency reports         | ❌ No              |
+| **JUnit XML Reports**             | ✅ One test case per architecture rule            | ❌ No                 | ❌ No                         | ❌ No              |
 | **TypeScript AST Analysis**       | ✅ Deep analysis                                  | ⚠️ Basic              | ⚠️ Dependency-focused         | ⚠️ Basic           |
 | **Performance Optimization**      | ✅ Caching + parallel                             | ⚠️ Basic              | ⚠️ CLI caching/filtering      | ❌ No              |
 | **Error Messages**                | ✅ Detailed + clickable                           | ⚠️ Basic              | ⚠️ CLI/CI reports             | ⚠️ Basic           |
@@ -1282,6 +1360,7 @@ Many developers wonder how ArchUnitTS compares to linter plugins like `eslint-pl
 - **Architecture Slices and Layers**: UML diagram validation, slice-to-slice dependency rules, multi-layer architecture validation
 - **Nx Monorepo Support**: Built-in validation against Nx project graphs, boundaries, and naming conventions
 - **HTML Report Generation**: Rich dashboards with charts and comprehensive architecture analysis reports
+- **JUnit XML Reports**: Publish each architecture rule as a CI test case for GitLab, Jenkins, Azure DevOps, and GitHub
 - **Empty Test Protection**: Fails by default when no files match patterns (prevents false positives from typos)
 - **Custom Architecture Rules**: Define completely custom rules with arbitrary validation logic
 - **Test Framework Integration**: Works with ANY testing framework (Jest, Vitest, Jasmine, Mocha, etc.) with special async matchers
@@ -1435,7 +1514,7 @@ ArchUnitTS has the following core modules.
 | **Graph**   | Dependency graph reports and queries | Experimental | [`src/graph/`](src/graph/)                                                       |
 | **Testing** | Universal test framework integration | Stable       | [`src/testing/`](src/testing/) • [README](src/testing/README.md)                 |
 | **Common**  | Shared utilities                     | Stable       | [`src/common/`](src/common/)                                                     |
-| **Reports** | Generate reports                     | Experimental | [`src/metrics/fluentapi/export-utils.ts`](src/metrics/fluentapi/export-utils.ts) |
+| **Reports** | HTML dashboards, dependency graphs, and JUnit XML | Experimental | [JUnit](src/reporting/README.md) • [Metrics HTML](src/metrics/fluentapi/export-utils.ts) • [Graphs](src/graph/) |
 
 ## 🕵️ Technical Deep Dive
 
@@ -1450,6 +1529,10 @@ We used ourselves to ensure the architectural rules for this repository 😎
 We highly appreciate contributions. We use GitHub Flow, meaning that we use feature branches, similar to GitFlow, but with proper CI and CD. As soon as something is merged or pushed to `main` it gets deployed (docs are updated and the package is published to npm). Versioning is automated via [Conventional Commits](https://www.conventionalcommits.org/) — use `fix:` for patches, `feat:` for minor releases, and `feat!:` or `BREAKING CHANGE:` for major releases. See more in [Contributing](CONTRIBUTING.md). See also our _'[Backlog](TODO.md)'_.
 
 ## ℹ️ FAQ
+
+**Q: How do I show architecture rules in GitLab, Jenkins, or Azure DevOps?**
+
+Call `junitReport()`, add each rule with a name, and export `reports/archunit-junit.xml`. Point the pipeline's JUnit report setting at that file. Each rule appears as its own test.
 
 **Q: What TypeScript/JavaScript testing frameworks are supported?**
 
