@@ -1463,6 +1463,10 @@ Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.
 
+**Q: Which imports count as dependencies?**
+
+Every statically known module reference, wherever it appears in the file: `import … from`, re-exports via `export … from` (barrel files), `import()`, `require()`, `import x = require()` and type references like `import('./x').Type`. So a rule cannot be bypassed by switching to a lazy import or routing the import through an `index.ts`. Violation messages name the syntax, for example `(value, re-export)` or `(value, dynamic)`. Specifiers computed at runtime, such as `import(name)`, cannot be resolved statically and are not part of the graph.
+
 **Q: What's the difference between file-based and class-based rules?**
 
 File-based rules analyze import relationships between files, while class-based rules examine dependencies between classes and their members. Choose based on your architecture validation needs.

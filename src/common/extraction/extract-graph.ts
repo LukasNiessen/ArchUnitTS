@@ -5,7 +5,7 @@ import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
 import { normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
-import { determineImportKinds } from '../util/import-kinds-helper';
+import { collectModuleReferences } from './collect-module-references';
 import { CheckOptions, sharedLogger } from '..';
 
 // Constant to control whether node_modules files should be excluded from the graph
@@ -318,8 +318,10 @@ const extractGraphUncached = async (
 
 	logger?.debug(options?.logging, 'Starting import analysis');
 
-	for (const sourceFile of program.getSourceFiles()) {
-		const isProjectFile = !sourceFile.fileName.includes('node_modules');
+	// Only project files are scanned. Edges whose source lies in node_modules
+	// never reach a rule, and walking every declaration file of the standard
+	// library and @types packages would dominate extraction time.
+	for (const sourceFile of projectFiles) {
 		const sourceConfigs = configContexts.filter((context) =>
 			context.fileNames.has(normalizeFileIdentity(sourceFile.fileName))
 		);
@@ -328,39 +330,20 @@ const extractGraphUncached = async (
 				? sourceConfigs.map((context) => context.parsedConfig.options)
 				: [parsedConfig];
 
-		if (isProjectFile) {
-			processedFiles++;
-			logger?.debug(
-				options?.logging,
-				`Processing file ${processedFiles}/${projectFiles.length}: ${path.relative(rootDir, sourceFile.fileName)}`
-			);
-		}
+		processedFiles++;
+		const normalizedSourceFileName = path.relative(rootDir, sourceFile.fileName);
+		logger?.debug(
+			options?.logging,
+			`Processing file ${processedFiles}/${projectFiles.length}: ${normalizedSourceFileName}`
+		);
 
-		ts.forEachChild(sourceFile, (x) => {
-			if (!ts.isImportDeclaration(x)) {
-				return;
-			}
-
+		for (const reference of collectModuleReferences(sourceFile)) {
 			try {
-				const normalizedSourceFileName = path.relative(
-					rootDir,
-					sourceFile.fileName
-				);
-
-				const specifier = x.moduleSpecifier;
-				const module = (specifier as { text?: string })['text'];
-				if (module === undefined) {
-					logger?.debug(
-						options?.logging,
-						`Skipping import with undefined module specifier in ${normalizedSourceFileName}`
-					);
-					skippedImports++;
-					return;
-				}
+				const module = reference.specifier;
 
 				logger?.debug(
 					options?.logging,
-					`Processing import: "${module}" in ${normalizedSourceFileName}`
+					`Processing import: "${module}" (${reference.importKinds.join(', ')}) in ${normalizedSourceFileName}`
 				);
 
 				// A file may belong to multiple referenced projects (for example, app
@@ -418,7 +401,7 @@ const extractGraphUncached = async (
 						`Could not resolve module "${module}" from ${normalizedSourceFileName}`
 					);
 					skippedImports++;
-					return;
+					continue;
 				}
 
 				for (const resolvedModule of resolvedModules.values()) {
@@ -455,13 +438,11 @@ const extractGraphUncached = async (
 						continue;
 					}
 
-					const importKinds = determineImportKinds(x);
-
 					const edge: Edge = {
 						source: normalizeWindowsPaths(normalizedSourceFileName),
 						target: normalizeWindowsPaths(normalizedTargetFileName),
 						external: isExternalLibraryImport ?? false,
-						importKinds: importKinds,
+						importKinds: [...reference.importKinds],
 					};
 
 					imports.push(edge);
@@ -478,10 +459,10 @@ const extractGraphUncached = async (
 				erroredImports++;
 				logger?.warn(
 					options?.logging,
-					`Error processing import in ${path.relative(rootDir, sourceFile.fileName)}: ${importError}`
+					`Error processing import in ${normalizedSourceFileName}: ${importError}`
 				);
 			}
-		});
+		}
 	}
 
 	// Add self-referencing edges for all project files to ensure they appear in the graph
