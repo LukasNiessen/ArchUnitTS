@@ -5,7 +5,7 @@ import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
 import { normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
-import { determineImportKinds } from '../util/import-kinds-helper';
+import { collectModuleReferences } from './module-references';
 import { CheckOptions, sharedLogger } from '..';
 
 // Constant to control whether node_modules files should be excluded from the graph
@@ -35,6 +35,15 @@ export const guessLocationOfTsconfig = (options?: CheckOptions): string | undefi
 		);
 	}
 	return result;
+};
+
+/**
+ * The absolute folder that the file paths in the graph are relative to: the folder of
+ * the given tsconfig, or of the one found from the working directory upwards.
+ */
+export const projectRootOf = (configFileName?: string): string | undefined => {
+	const configFile = configFileName ?? guessLocationOfTsconfig();
+	return configFile ? path.dirname(path.resolve(configFile)) : undefined;
 };
 
 const guessLocationOfTsconfigRecursively = (
@@ -270,7 +279,7 @@ const extractGraphUncached = async (
 		`Compiler options: ${JSON.stringify(parsedConfig, null, 2).slice(0, 500)}...`
 	);
 
-	const rootDir = path.dirname(path.resolve(configFile));
+	const rootDir = projectRootOf(configFile) as string;
 	logger?.info(options?.logging, `Project root directory: ${rootDir}`);
 
 	const compilerHost = ts.createCompilerHost(parsedConfig);
@@ -336,27 +345,21 @@ const extractGraphUncached = async (
 			);
 		}
 
-		ts.forEachChild(sourceFile, (x) => {
-			if (!ts.isImportDeclaration(x)) {
-				return;
-			}
+		// Project files are searched completely: re-exports, dynamic imports, require()
+		// and inline type imports are dependencies too. Files outside the project
+		// (node_modules, TypeScript's lib files) keep the cheap top-level import scan.
+		const references = collectModuleReferences(sourceFile, {
+			complete: isProjectFile,
+		});
 
+		for (const reference of references) {
 			try {
 				const normalizedSourceFileName = path.relative(
 					rootDir,
 					sourceFile.fileName
 				);
 
-				const specifier = x.moduleSpecifier;
-				const module = (specifier as { text?: string })['text'];
-				if (module === undefined) {
-					logger?.debug(
-						options?.logging,
-						`Skipping import with undefined module specifier in ${normalizedSourceFileName}`
-					);
-					skippedImports++;
-					return;
-				}
+				const module = reference.specifier;
 
 				logger?.debug(
 					options?.logging,
@@ -418,7 +421,7 @@ const extractGraphUncached = async (
 						`Could not resolve module "${module}" from ${normalizedSourceFileName}`
 					);
 					skippedImports++;
-					return;
+					continue;
 				}
 
 				for (const resolvedModule of resolvedModules.values()) {
@@ -455,13 +458,14 @@ const extractGraphUncached = async (
 						continue;
 					}
 
-					const importKinds = determineImportKinds(x);
-
 					const edge: Edge = {
 						source: normalizeWindowsPaths(normalizedSourceFileName),
 						target: normalizeWindowsPaths(normalizedTargetFileName),
 						external: isExternalLibraryImport ?? false,
-						importKinds: importKinds,
+						importKinds: reference.importKinds,
+						specifier: reference.specifier,
+						line: reference.line,
+						column: reference.column,
 					};
 
 					imports.push(edge);
@@ -481,7 +485,7 @@ const extractGraphUncached = async (
 					`Error processing import in ${path.relative(rootDir, sourceFile.fileName)}: ${importError}`
 				);
 			}
-		});
+		}
 	}
 
 	// Add self-referencing edges for all project files to ensure they appear in the graph

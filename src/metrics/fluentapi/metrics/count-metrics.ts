@@ -1,7 +1,15 @@
 import * as ts from 'typescript';
 import * as path from 'path';
 import { Violation, EmptyTestViolation } from '../../../common/assertion';
-import { Checkable, CheckOptions } from '../../../common/fluentapi';
+import {
+	ArchRule,
+	Checkable,
+	CheckOptions,
+	CompiledPattern,
+	compiledGlobs,
+	describeSelection,
+	describeThreshold,
+} from '../../../common/fluentapi';
 import { sharedLogger } from '../../../common/util';
 import { gatherMetricViolations } from '../../assertion';
 import {
@@ -345,13 +353,27 @@ export class CountMetricsBuilder {
 /**
  * Builder for class-level count metric thresholds
  */
-export class CountThresholdBuilder implements Checkable {
+export class CountThresholdBuilder extends ArchRule implements Checkable {
 	private threshold?: number;
 	private comparison?: MetricComparison;
 	constructor(
 		readonly metricsBuilder: MetricsBuilder,
 		readonly metric: CountMetric
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		const expectation =
+			this.threshold !== undefined && this.comparison
+				? describeThreshold(this.comparison, this.threshold)
+				: 'within its threshold';
+		return `${describeSelection('classes', this.metricsBuilder.getFiltersAsFilterArray())} should have ${this.metric.name} ${expectation}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.metricsBuilder.getFiltersAsFilterArray());
+	}
 	public shouldBeBelow(threshold: number): CountThresholdBuilder {
 		this.threshold = threshold;
 		this.comparison = 'below';
@@ -446,14 +468,28 @@ export class CountThresholdBuilder implements Checkable {
 /**
  * Builder for file-level count metric thresholds
  */
-export class FileCountThresholdBuilder implements Checkable {
+export class FileCountThresholdBuilder extends ArchRule implements Checkable {
 	private threshold?: number;
 	private comparison?: MetricComparison;
 
 	constructor(
 		readonly metricsBuilder: MetricsBuilder,
 		readonly metric: FileCountMetric
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		const expectation =
+			this.threshold !== undefined && this.comparison
+				? describeThreshold(this.comparison, this.threshold)
+				: 'within its threshold';
+		return `${describeSelection('files', this.metricsBuilder.getFiltersAsFilterArray())} should have ${this.metric.name} ${expectation}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.metricsBuilder.getFiltersAsFilterArray());
+	}
 
 	public shouldBeBelow(threshold: number): FileCountThresholdBuilder {
 		this.threshold = threshold;
@@ -523,9 +559,11 @@ export class FileCountThresholdBuilder implements Checkable {
 		if (classes.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				this.metricsBuilder.getFiltersAsFilterArray(),
-				'source files'
+				undefined,
+				false,
+				'filesWithClasses'
 			);
-			sharedLogger.logViolation(emptyViolation.toString(), options?.logging);
+			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
 		}

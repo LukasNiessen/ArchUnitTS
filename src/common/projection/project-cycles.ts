@@ -1,6 +1,7 @@
 import { ProjectedEdge, projectEdges } from './project-edges';
 import { NumberEdge } from './cycles/model';
 import { calculateCycles } from './cycles/cycles';
+import { calculateShortestCycles } from './cycles/shortest-cycles';
 import { perInternalEdge } from './edge-projections';
 import { Edge } from '../extraction/graph';
 
@@ -11,8 +12,16 @@ export function projectInternalCycles(graph: Edge[]): ProjectedCycles {
 	return new CycleProcessor().findCycles(edges);
 }
 
+/** Every simple cycle. Their number can grow exponentially with the size of the graph. */
 export function projectCycles(graph: ProjectedEdge[]): ProjectedCycles {
 	return new CycleProcessor().findCycles(graph);
+}
+
+/**
+ * For every node on a cycle, the shortest cycle through it; see `calculateShortestCycles`.
+ */
+export function projectShortestCycles(graph: ProjectedEdge[]): ProjectedCycles {
+	return new CycleProcessor().findCycles(graph, calculateShortestCycles);
 }
 
 class CycleProcessor {
@@ -20,9 +29,12 @@ class CycleProcessor {
 	private idToLabel: Map<number, string> = new Map<number, string>();
 	private sourceEdges: ProjectedEdge[] = [];
 
-	findCycles(edges: ProjectedEdge[]): ProjectedCycles {
+	findCycles(
+		edges: ProjectedEdge[],
+		calculate: (edges: NumberEdge[]) => NumberEdge[][] = calculateCycles
+	): ProjectedCycles {
 		const domainEdges = this.toDomain(edges);
-		const cycles = calculateCycles(domainEdges);
+		const cycles = calculate(domainEdges);
 		const result = this.fromDomain(cycles);
 		this.clear();
 		return result;

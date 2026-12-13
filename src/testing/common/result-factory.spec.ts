@@ -1,4 +1,8 @@
 import { ResultFactory, TestViolation } from './result-factory';
+import { EmptyTestViolation } from '../../common/assertion';
+
+const NOTE =
+	'Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.';
 
 describe('ResultFactory', () => {
 	beforeEach(() => {
@@ -9,6 +13,7 @@ describe('ResultFactory', () => {
 		});
 		delete process.env.NO_COLOR;
 		delete process.env.CI;
+		delete process.env.FORCE_COLOR;
 	});
 
 	describe('result', () => {
@@ -39,7 +44,7 @@ describe('ResultFactory', () => {
 
 			expect(result.pass).toBe(false);
 			expect(result.message()).toContain(
-				'Architecture rule failed with 1 violation:'
+				'Architecture rule failed with 1 violation'
 			);
 			expect(result.message()).toContain('1.');
 			expect(result.message()).toContain('Test violation message');
@@ -65,7 +70,7 @@ describe('ResultFactory', () => {
 
 			expect(result.pass).toBe(false);
 			expect(result.message()).toContain(
-				'Architecture rule failed with 3 violations:'
+				'Architecture rule failed with 3 violations'
 			);
 			expect(result.message()).toContain('1.');
 			expect(result.message()).toContain('First violation');
@@ -127,10 +132,79 @@ describe('ResultFactory', () => {
 
 			expect(result.pass).toBe(false);
 			expect(result.message()).toContain(
-				'Architecture rule failed with 1 violation:'
+				'Architecture rule failed with 1 violation'
 			);
 			expect(result.message()).toContain('Test violation');
 			expect(result.message()).not.toContain('\x1b['); // No ANSI codes
+		});
+
+		it('should state the rule, its reason and its compiled patterns before the violations', () => {
+			const result = ResultFactory.result(
+				false,
+				[
+					{
+						message: "src/ui/a.ts:1:1 → src/db/b.ts   import '../db/b'",
+						details: {},
+					},
+				],
+				{
+					rule: "files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
+					reason: 'the UI goes through services\nwhich check permissions',
+					compiledPatterns: [
+						{ pattern: 'src/ui/**', regExp: /^src\/ui/ },
+						{ pattern: 'src/db/**', regExp: /^src\/db/ },
+					],
+				}
+			);
+
+			expect(result.message()).toBe(
+				[
+					'Architecture rule failed with 1 violation',
+					'',
+					"Rule:     files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
+					'Because:  the UI goes through services',
+					'          which check permissions',
+					"Compiled: 'src/ui/**' = /^src\\/ui/",
+					"          'src/db/**' = /^src\\/db/",
+					'',
+					"1. src/ui/a.ts:1:1 → src/db/b.ts   import '../db/b'",
+					'',
+					NOTE,
+				].join('\n')
+			);
+		});
+
+		it('should indent the further lines of a violation under its text', () => {
+			const violations: TestViolation[] = Array.from(
+				{ length: 10 },
+				(_, index) => ({
+					message: `first ${index + 1}\nsecond ${index + 1}`,
+					details: {},
+				})
+			);
+
+			const lines = ResultFactory.result(false, violations).message().split('\n');
+
+			expect(lines).toContain('1. first 1');
+			expect(lines).toContain('   second 1');
+			expect(lines).toContain('10. first 10');
+			expect(lines).toContain('    second 10');
+		});
+
+		it('should print the closing note once, and not for empty tests alone', () => {
+			const empty = new EmptyTestViolation(['src/nothing/**']);
+			const emptyOnly = ResultFactory.result(false, [
+				{ message: 'Empty test: ...', details: empty },
+			]).message();
+			const mixed = ResultFactory.result(false, [
+				{ message: 'Empty test: ...', details: empty },
+				{ message: 'a violation', details: {} },
+				{ message: 'another violation', details: {} },
+			]).message();
+
+			expect(emptyOnly).not.toContain(NOTE);
+			expect(mixed.split(NOTE)).toHaveLength(2);
+			expect(mixed.endsWith(NOTE)).toBe(true);
 		});
 
 		it('should format error without colors', () => {
