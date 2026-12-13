@@ -38,7 +38,9 @@ export const gatherDependOnFileViolations = (
 		matchesAllPatterns(edge.targetLabel, subjectPatterns)
 	);
 	if (edgesInTarget.length === 0 && !allowEmptyTests) {
-		return [new EmptyTestViolation(subjectPatterns)];
+		return [
+			new EmptyTestViolation(subjectPatterns, undefined, false, 'dependencies'),
+		];
 	}
 
 	const violatingEdgesFilter = isNegated

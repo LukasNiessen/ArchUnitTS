@@ -1,14 +1,59 @@
 import { Violation } from './violation';
 import { ProjectedEdge } from '../projection/project-edges';
 import { Filter } from '../type';
-import { getPatternString } from '../regex-factory';
+import { writtenPatterns } from '../regex-factory';
 
 /**
- * Helper function to extract all pattern strings from filters
+ * What the patterns of an empty test were meant to select:
+ * - `files`: the files the rule checks
+ * - `classes`: the classes the rule checks
+ * - `filesWithClasses`: the files the rule checks, which only counts files that declare a class
+ * - `filesWithTypes`: the files the rule checks, which only counts files that declare a
+ *   class or an interface
+ * - `dependencies`: the files the checked files' dependencies point to
  */
-function getFilterPatternStrings(filters: Filter[]): string {
-	return filters.map((filter) => getPatternString(filter.regExp)).join(', ');
-}
+export type EmptyTestSelection =
+	'files' | 'classes' | 'filesWithClasses' | 'filesWithTypes' | 'dependencies';
+
+/**
+ * The noun and the role of an empty selection, for messages.
+ */
+export const describeEmptySelection = (
+	selection: EmptyTestSelection
+): { singular: string; plural: string; role: string } => {
+	switch (selection) {
+		case 'classes':
+			return {
+				singular: 'class',
+				plural: 'classes',
+				role: 'the classes this rule checks',
+			};
+		case 'filesWithClasses':
+			return {
+				singular: 'file with a class',
+				plural: 'files with classes',
+				role: 'the files this rule checks',
+			};
+		case 'filesWithTypes':
+			return {
+				singular: 'file with a class or interface',
+				plural: 'files with classes or interfaces',
+				role: 'the files this rule checks',
+			};
+		case 'dependencies':
+			return {
+				singular: 'file',
+				plural: 'files',
+				role: 'the dependencies this rule targets',
+			};
+		default:
+			return {
+				singular: 'file',
+				plural: 'files',
+				role: 'the files this rule checks',
+			};
+	}
+};
 
 /**
  * EmptyTestViolation represents a violation when no files are found that match the preconditions
@@ -19,23 +64,24 @@ export class EmptyTestViolation implements Violation {
 	public message: string;
 	public isNegated: boolean;
 	public dependency?: ProjectedEdge;
+	/** What the empty patterns were meant to select. */
+	public selection: EmptyTestSelection;
 
-	constructor(filters: Filter[] | string[], customMessage?: string, isNegated = false) {
-		let patternString = '';
-		if (filters.length > 0) {
-			if (typeof filters[0] === 'string') {
-				patternString = filters.join(',');
-			} else {
-				patternString =
-					typeof filters === 'string'
-						? filters
-						: getFilterPatternStrings(filters as Filter[]);
-			}
-		}
-
+	constructor(
+		filters: (Filter | string)[],
+		customMessage?: string,
+		isNegated = false,
+		selection: EmptyTestSelection = 'files'
+	) {
 		this.filters = filters;
-		this.message =
-			customMessage || `No files found matching pattern(s): ${patternString}`;
+		this.selection = selection;
 		this.isNegated = isNegated;
+
+		const { singular, plural, role } = describeEmptySelection(selection);
+		this.message =
+			customMessage ||
+			(filters.length > 0
+				? `No ${singular} matches ${writtenPatterns(filters)} (${role}), so this rule checks nothing`
+				: `This rule found no ${plural} to check, so it checks nothing`);
 	}
 }

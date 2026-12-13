@@ -26,8 +26,8 @@ describe('Empty Test Detection', () => {
 			//expect(emptyTestViolation.patterns).toEqual([
 			//	expect.stringMatching(/nonexistent-folder/),
 			//]);
-			expect(emptyTestViolation.message).toContain(
-				'No files found matching pattern'
+			expect(emptyTestViolation.message).toBe(
+				"No file matches 'nonexistent-folder' (the files this rule checks), so this rule checks nothing"
 			);
 		});
 		it('should detect empty test with filename regex matching', async () => {
@@ -148,7 +148,9 @@ describe('Empty Test Detection', () => {
 
 			expect(violations).toHaveLength(1);
 			const violation = violations[0] as EmptyTestViolation;
-			expect(violation.message).toContain('No files found matching pattern(s)');
+			expect(violation.message).toBe(
+				"No file matches 'nonexistent' (the files this rule checks), so this rule checks nothing"
+			);
 			//expect(violation.patterns).toEqual([expect.stringMatching(/nonexistent/)]);
 		});
 	});

@@ -1,104 +1,108 @@
 import { NumberEdge } from './model';
 
-class Vertex {
-	public index: number = -1;
-	public lowlink: number = -1;
-	public neighbours: number[] = [];
-
-	constructor(private _id: number) {}
-
-	get id(): number {
-		return this._id;
-	}
-
-	equals(v: Vertex): boolean {
-		return v._id === this._id;
-	}
-}
-
+/**
+ * Tarjan's algorithm for the strongly connected components of a directed graph.
+ *
+ * Returns, per component, the edges between its nodes (in input order); components
+ * without such edges (a single node without a self-loop) are left out. Components come
+ * in the order Tarjan's algorithm completes them, visiting nodes in the order they first
+ * appear in the edges. The depth-first search uses an explicit stack, so long dependency
+ * chains cannot overflow the call stack.
+ */
 export class TrajanSCC {
-	private graph: Vertex[] = [];
-	private index: number = 0;
-	private stack: Vertex[] = [];
-	private sccs: Array<NumberEdge[]> = [];
-	private edges: NumberEdge[] = [];
-
 	public findStronglyConnectedComponents(edges: NumberEdge[]): Array<NumberEdge[]> {
-		this.init(edges);
-
-		this.graph.forEach((vertex) => {
-			if (vertex.index < 0) {
-				this.visit(vertex);
+		const neighbours = new Map<number, number[]>();
+		const addNode = (node: number): number[] => {
+			let list = neighbours.get(node);
+			if (!list) {
+				list = [];
+				neighbours.set(node, list);
 			}
-		});
-		return this.sccs;
-	}
-
-	private visit(vertex: Vertex) {
-		vertex.index = this.index;
-		vertex.lowlink = this.index;
-		this.index = this.index + 1;
-		this.stack.push(vertex);
-
-		for (let i in vertex.neighbours) {
-			let v = vertex;
-			let w = this.graph.find((x) => x.id === vertex.neighbours[i])!;
-
-			if (w.index < 0) {
-				this.visit(w);
-				v.lowlink = Math.min(v.lowlink, w.lowlink);
-			} else if (this.stack.includes(w)) {
-				v.lowlink = Math.min(v.lowlink, w.index);
+			return list;
+		};
+		for (const edge of edges) {
+			const list = addNode(edge.from);
+			if (!list.includes(edge.to)) {
+				list.push(edge.to);
 			}
+			addNode(edge.to);
 		}
 
-		if (vertex.lowlink === vertex.index) {
-			let scc: Vertex[] = [];
-			let w: Vertex | null = null;
-			if (this.stack.length > 0) {
-				do {
-					w = this.stack.pop()!;
-					scc.push(w);
-				} while (!vertex.equals(w));
+		const index = new Map<number, number>();
+		const lowlink = new Map<number, number>();
+		const componentOf = new Map<number, number>();
+		const stack: number[] = [];
+		const onStack = new Set<number>();
+		let componentCount = 0;
+
+		const open = (node: number): void => {
+			index.set(node, index.size);
+			lowlink.set(node, index.get(node) as number);
+			stack.push(node);
+			onStack.add(node);
+		};
+
+		for (const root of neighbours.keys()) {
+			if (index.has(root)) {
+				continue;
 			}
-			if (scc.length > 0) {
-				const sccEdges: NumberEdge[] = [];
-				this.edges.forEach((edge) => {
-					if (
-						scc.find((x) => x.id === edge.from) &&
-						scc.find((x) => x.id === edge.to)
-					) {
-						sccEdges.push(edge);
+			open(root);
+			const frames: { node: number; next: number }[] = [{ node: root, next: 0 }];
+
+			while (frames.length > 0) {
+				const frame = frames[frames.length - 1];
+				const out = neighbours.get(frame.node) as number[];
+
+				if (frame.next < out.length) {
+					const neighbour = out[frame.next++];
+					if (!index.has(neighbour)) {
+						open(neighbour);
+						frames.push({ node: neighbour, next: 0 });
+					} else if (onStack.has(neighbour)) {
+						lowlink.set(
+							frame.node,
+							Math.min(
+								lowlink.get(frame.node) as number,
+								index.get(neighbour) as number
+							)
+						);
 					}
-				});
-				if (sccEdges.length > 0) {
-					this.sccs.push(sccEdges);
+					continue;
+				}
+
+				frames.pop();
+				if (lowlink.get(frame.node) === index.get(frame.node)) {
+					let member: number;
+					do {
+						member = stack.pop() as number;
+						onStack.delete(member);
+						componentOf.set(member, componentCount);
+					} while (member !== frame.node);
+					componentCount++;
+				}
+				if (frames.length > 0) {
+					const parent = frames[frames.length - 1].node;
+					lowlink.set(
+						parent,
+						Math.min(
+							lowlink.get(parent) as number,
+							lowlink.get(frame.node) as number
+						)
+					);
 				}
 			}
 		}
-	}
 
-	private init(edges: NumberEdge[]) {
-		this.edges = edges;
-		this.graph = [];
-		edges.forEach((edge) => {
-			let v = this.graph.find((x) => x.id === edge.from);
-			if (v) {
-				if (!v.neighbours.includes(edge.to)) {
-					v.neighbours.push(edge.to);
-				}
-			} else {
-				v = new Vertex(edge.from);
-				v.neighbours.push(edge.to);
-				this.graph.push(v);
+		const components: Array<NumberEdge[]> = Array.from(
+			{ length: componentCount },
+			() => []
+		);
+		for (const edge of edges) {
+			const component = componentOf.get(edge.from);
+			if (component !== undefined && component === componentOf.get(edge.to)) {
+				components[component].push(edge);
 			}
-
-			if (!this.graph.find((x) => x.id === edge.to)) {
-				this.graph.push(new Vertex(edge.to));
-			}
-		});
-		this.index = 0;
-		this.stack = [];
-		this.sccs = [];
+		}
+		return components.filter((component) => component.length > 0);
 	}
 }

@@ -34,7 +34,7 @@ export function gatherMetricViolations(
 ): (MetricViolation | EmptyTestViolation)[] {
 	// Check for empty test condition
 	if (metricResults.length === 0 && !allowEmptyTests) {
-		return [new EmptyTestViolation(filters || [])];
+		return [new EmptyTestViolation(filters || [], undefined, false, 'classes')];
 	}
 
 	return metricResults

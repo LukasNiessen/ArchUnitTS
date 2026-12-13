@@ -1,4 +1,4 @@
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { Checkable, CheckOptions, describeRule } from '../../common/fluentapi';
 import { ResultFactory, TestResult } from '../common/result-factory';
 import { ViolationFactory } from '../common/violation-factory';
 
@@ -35,8 +35,11 @@ export function extendJestMatchers(force: boolean = true) {
 				);
 			}
 			const violations = await checkable.check(options);
-			const testViolations = violations.map((v) => ViolationFactory.from(v));
-			return ResultFactory.result(Boolean(this.isNot), testViolations);
+			const rule = describeRule(checkable);
+			const testViolations = violations.map((v) =>
+				ViolationFactory.from(v, rule?.projectRoot)
+			);
+			return ResultFactory.result(Boolean(this.isNot), testViolations, rule);
 		},
 	});
 }
