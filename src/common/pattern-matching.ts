@@ -56,7 +56,8 @@ function matchesFilter(
 	classInfo?: ClassInfo
 ): boolean {
 	const targetString = getTargetString(filePath, filter.options.target, classInfo);
-	const matches = regexMatches(filter.regExp, targetString);
+	const matches =
+		filter.glob?.match(targetString) ?? regexMatches(filter.regExp, targetString);
 	const excluded =
 		matches &&
 		filter.exclusions?.some((exclusion) =>
@@ -68,7 +69,10 @@ function matchesFilter(
 		options?.logging,
 		`  Target string (${filter.options.target}): "${targetString}"`
 	);
-	sharedLogger.info(options?.logging, `  Pattern: ${filter.regExp.source}`);
+	sharedLogger.info(
+		options?.logging,
+		`  Pattern: ${filter.glob?.pattern ?? filter.regExp.source}`
+	);
 	sharedLogger.info(options?.logging, `  Matches: ${matches}`);
 	sharedLogger.info(options?.logging, `  Excluded: ${Boolean(excluded)}`);
 
