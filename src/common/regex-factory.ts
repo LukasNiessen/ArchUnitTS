@@ -1,4 +1,4 @@
-import { minimatch } from 'minimatch';
+import { GLOBSTAR, Minimatch } from 'minimatch';
 import {
 	Filter,
 	Pattern,
@@ -29,21 +29,6 @@ export class RegexFactory {
 	//	return inp.includes('*') || inp.includes('?');
 	//}
 
-	private static globToRegExp = (pattern: string): RegExp => {
-		const ret = minimatch.makeRe(pattern);
-		if (typeof ret === 'boolean') {
-			throw new Error('invalid pattern');
-		}
-		return ret;
-	};
-
-	private static patternToRegExp(pattern: Pattern): RegExp {
-		if (typeof pattern === 'string') {
-			return this.globToRegExp(pattern);
-		}
-		return pattern;
-	}
-
 	private static toPatternArray(patterns?: PatternList): Pattern[] {
 		if (patterns === undefined) {
 			return [];
@@ -63,12 +48,37 @@ export class RegexFactory {
 	}
 
 	private static createSimpleFilter(pattern: Pattern, target: PatternTarget): Filter {
-		return {
-			regExp: this.patternToRegExp(pattern),
-			options: {
-				target,
-			},
-		};
+		const options = { target };
+		if (typeof pattern !== 'string') {
+			return { regExp: pattern, options };
+		}
+
+		const glob = new Minimatch(pattern);
+		const regExp = glob.makeRe();
+		if (regExp === false) {
+			throw new Error('invalid pattern');
+		}
+
+		const filter: Filter = { regExp, options };
+		if (
+			(target === 'path' || target === 'path-no-filename') &&
+			glob.set.some(
+				(parts) => parts.indexOf(GLOBSTAR) !== parts.lastIndexOf(GLOBSTAR)
+			)
+		) {
+			// makeRe() can lose later globstars. Keep its regex for diagnostics.
+			const trailingFolderGlobstar =
+				target === 'path-no-filename' &&
+				glob.set.some((parts) => parts[parts.length - 1] === GLOBSTAR);
+			// A directory separator lets a trailing globstar match zero subdirectories.
+			filter.glob = {
+				pattern,
+				match: (value) =>
+					glob.match(trailingFolderGlobstar && value ? value + '/' : value),
+			};
+		}
+
+		return filter;
 	}
 
 	private static createFilter(

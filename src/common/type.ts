@@ -46,6 +46,7 @@ export type PatternOptions = {
 
 export type Filter = {
 	regExp: RegExp;
+	glob?: { pattern: string; match: (target: string) => boolean };
 	options: PatternMatchingOptions;
 	exclusions?: Filter[];
 };
