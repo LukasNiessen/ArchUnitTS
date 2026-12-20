@@ -427,6 +427,18 @@ describe('ViolationFactory', () => {
 				'{"someField":"value"}'
 			);
 		});
+
+		it('does not throw when describing them fails', () => {
+			class BrokenViolation implements Violation {
+				toString(): string {
+					throw new Error('broken');
+				}
+			}
+
+			expect(ViolationFactory.from(new BrokenViolation()).message).toBe(
+				'Unknown Violation found'
+			);
+		});
 	});
 
 	describe('paths of file and slice rules', () => {

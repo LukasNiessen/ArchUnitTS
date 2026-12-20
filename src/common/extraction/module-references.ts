@@ -25,6 +25,15 @@ const literalText = (node: ts.Node | undefined): string | undefined => {
 	return undefined;
 };
 
+/**
+ * The specifier of an import declaration, read the way ArchUnitTS always has: the text
+ * of whatever is written there. Valid code always has a string literal here; reading
+ * malformed code (`import x from y`) the same way keeps the graph as it was.
+ */
+const importDeclarationSpecifier = (
+	declaration: ts.ImportDeclaration
+): string | undefined => (declaration.moduleSpecifier as { text?: string }).text;
+
 const isRequireCall = (node: ts.CallExpression): boolean =>
 	ts.isIdentifier(node.expression) &&
 	node.expression.text === 'require' &&
@@ -36,7 +45,13 @@ const isDynamicImport = (node: ts.CallExpression): boolean =>
 /**
  * Collects the modules a source file depends on.
  *
- * With `complete: true` (used for project files) every way of depending on a module counts:
+ * With `complete: false` only top-level `import ... from './x'` and `import './x'`
+ * declarations are collected: the dependencies ArchUnitTS has always reported. This is
+ * the default for project files and always used for files outside the project, such
+ * as node_modules, which keeps extraction fast.
+ *
+ * With `complete: true` (project files, when the `extendedDependencies` option is on)
+ * every way of depending on a module counts:
  * - `import ... from './x'` and `import './x'`
  * - re-exports: `export ... from './x'` (barrel files)
  * - `import x = require('./x')`
@@ -44,12 +59,8 @@ const isDynamicImport = (node: ts.CallExpression): boolean =>
  * - CommonJS calls anywhere in the file: `require('./x')`
  * - inline type imports: `import('./x').SomeType`
  *
- * With `complete: false` (used for files outside the project, such as node_modules) only
- * top-level `import` declarations are collected, which keeps extraction fast. Edges from
- * those files lead into node_modules and are dropped later anyway.
- *
- * Only string literal specifiers can be resolved; `import(variable)` is skipped.
- * The references are returned in source order.
+ * Only string literal specifiers of these can be resolved; `import(variable)` is
+ * skipped. The references are returned in source order.
  */
 export const collectModuleReferences = (
 	sourceFile: ts.SourceFile,
@@ -80,7 +91,7 @@ export const collectModuleReferences = (
 		if (ts.isImportDeclaration(statement)) {
 			add(
 				statement,
-				literalText(statement.moduleSpecifier),
+				importDeclarationSpecifier(statement),
 				determineImportKinds(statement)
 			);
 		} else if (!options.complete) {

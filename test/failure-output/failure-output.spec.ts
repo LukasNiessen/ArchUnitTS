@@ -5,6 +5,7 @@ import {
 	projectSlices,
 	metrics,
 	Checkable,
+	CheckOptions,
 	Violation,
 	describeRule,
 } from '../..';
@@ -16,6 +17,16 @@ import { ResultFactory, ViolationFactory } from '../../src/testing/common';
  */
 
 const project = path.join(__dirname, 'project', 'tsconfig.json');
+
+/** A project without classes and interfaces, for the empty tests of distance rules. */
+const projectWithoutTypes = path.join(
+	__dirname,
+	'project-without-types',
+	'tsconfig.json'
+);
+
+/** The fixture's lazy `import()` calls count only with this option. */
+const extended: CheckOptions = { extendedDependencies: true };
 
 /**
  * The fixture's folder as seen from the working directory. File paths in violations are
@@ -37,8 +48,11 @@ const EMPTY_TEST_ADVICE = (plural: string) =>
 const compiled = (glob: string): string => `'${glob}' = ${minimatch.makeRe(glob)}`;
 
 /** The message the test-framework adapters produce for a failing rule. */
-const failureMessage = async (checkable: Checkable): Promise<string> => {
-	const violations = await checkable.check();
+const failureMessage = async (
+	checkable: Checkable,
+	options?: CheckOptions
+): Promise<string> => {
+	const violations = await checkable.check(options);
 	const rule = describeRule(checkable);
 	return ResultFactory.result(
 		false,
@@ -71,6 +85,30 @@ describe('failure output', () => {
 
 		expect(await failureMessage(rule)).toBe(
 			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
+				'Because:  the UI reaches the database only through services',
+				`Compiled: ${compiled('src/ui/**')}`,
+				`          ${compiled('src/db/**')}`,
+				'',
+				`1. ${P}src/ui/orders.ts:1:1 → ${P}src/db/db.ts   import '../db/db'`,
+				'',
+				NOTE,
+			].join('\n')
+		);
+	});
+
+	it('file dependencies with extendedDependencies: lazy imports too, as written', async () => {
+		const rule = projectFiles(project)
+			.inFolder('src/ui/**')
+			.shouldNot()
+			.dependOnFiles()
+			.inFolder('src/db/**')
+			.because('the UI reaches the database only through services');
+
+		expect(await failureMessage(rule, extended)).toBe(
+			[
 				'Architecture rule failed with 2 violations',
 				'',
 				"Rule:     files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
@@ -87,9 +125,10 @@ describe('failure output', () => {
 	});
 
 	it('cycles: one violation, one line per import of the cycle', async () => {
+		// The fixture's cycle closes through a lazy import, which needs the option
 		const rule = projectFiles(project).inFolder('src/**').should().haveNoCycles();
 
-		expect(await failureMessage(rule)).toBe(
+		expect(await failureMessage(rule, extended)).toBe(
 			[
 				'Architecture rule failed with 1 violation',
 				'',
@@ -184,7 +223,7 @@ describe('failure output', () => {
 			.shouldNot()
 			.containDependency('ui', 'db');
 
-		expect(await failureMessage(rule)).toBe(
+		expect(await failureMessage(rule, extended)).toBe(
 			[
 				'Architecture rule failed with 1 violation',
 				'',
@@ -322,30 +361,35 @@ describe('failure output', () => {
 		);
 	});
 
-	it('distance and zone rules check only the files of the metrics() filters', async () => {
-		const distance = metrics(project)
+	it('distance and zone rules: the rule names the files it checks', async () => {
+		// As in earlier versions, the filters of metrics() narrow summary() and
+		// exportAsHTML() only; distance().inFolder() narrows the rule.
+		const unfiltered = metrics(project)
 			.inFolder('**/domain/**')
 			.distance()
 			.abstractness()
 			.shouldBeAbove(0.5);
-		const zone = metrics(project)
-			.inFolder('**/domain/**')
+		const folder = metrics(project)
 			.distance()
+			.inFolder('src/domain')
 			.notInZoneOfPain();
 
-		expect(await failureMessage(distance)).toContain(
+		expect(await failureMessage(unfiltered)).toContain(
 			[
-				"Rule:     files in folder '**/domain/**' should have Abstractness above 0.5",
-				`Compiled: ${compiled('**/domain/**')}`,
+				'Architecture rule failed with 2 violations',
+				'',
+				'Rule:     files should have Abstractness above 0.5',
 				'',
 				'1. test/failure-output/project/src/domain/user.ts   Abstractness = 0',
+				'2. test/failure-output/project/src/services/order-service.ts   Abstractness = 0',
 				'',
 			].join('\n')
 		);
-		expect(await failureMessage(zone)).toContain(
+		expect(await failureMessage(folder)).toContain(
 			[
-				"Rule:     files in folder '**/domain/**' should not be in the zone of pain",
-				`Compiled: ${compiled('**/domain/**')}`,
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/domain' should not be in the zone of pain",
 				'',
 				'1. test/failure-output/project/src/domain/user.ts   Abstractness = 0, Instability = 0',
 				'',
@@ -353,8 +397,8 @@ describe('failure output', () => {
 		);
 	});
 
-	it('empty test of a distance rule whose folder matches nothing', async () => {
-		const rule = metrics(project)
+	it('empty test of a distance rule in a project without classes or interfaces', async () => {
+		const rule = metrics(projectWithoutTypes)
 			.distance()
 			.inFolder('src/nope')
 			.abstractness()
@@ -372,11 +416,11 @@ describe('failure output', () => {
 		);
 	});
 
-	it('empty test of a zone rule on a folder without classes or interfaces', async () => {
-		const rule = metrics(project).inFolder('**/db/**').distance().notInZoneOfPain();
+	it('empty test of a zone rule in a project without classes or interfaces', async () => {
+		const rule = metrics(projectWithoutTypes).distance().notInZoneOfPain();
 
 		expect(await failureMessage(rule)).toContain(
-			"1. Empty test: no file with a class or interface matches '**/db/**' (the files this rule checks), so it checks nothing."
+			'1. Empty test: this rule found no files with classes or interfaces to check, so it checks nothing.'
 		);
 	});
 

@@ -159,23 +159,28 @@ export class ViolationFactory {
 	}
 
 	/**
-	 * Violations of custom checkables: their own message, or their fields.
+	 * Violations of custom checkables: their own message, or their fields. Never throws,
+	 * so that describing a violation cannot hide it.
 	 */
 	private static unknown(violation: Violation): string {
-		const message = (violation as { message?: unknown }).message;
-		if (typeof message === 'string' && message.trim().length > 0) {
-			return message;
+		try {
+			const message = (violation as { message?: unknown }).message;
+			if (typeof message === 'string' && message.trim().length > 0) {
+				return message;
+			}
+			const ownToString = (violation as { toString?: () => string }).toString;
+			if (
+				typeof ownToString === 'function' &&
+				ownToString !== Object.prototype.toString
+			) {
+				return String(violation);
+			}
+			const kind = violation?.constructor?.name;
+			const fields = safeJson(violation);
+			return kind && kind !== 'Object' ? `${kind} ${fields}` : fields;
+		} catch {
+			return 'Unknown Violation found';
 		}
-		const ownToString = (violation as { toString?: () => string }).toString;
-		if (
-			typeof ownToString === 'function' &&
-			ownToString !== Object.prototype.toString
-		) {
-			return String(violation);
-		}
-		const kind = violation?.constructor?.name;
-		const fields = safeJson(violation);
-		return kind && kind !== 'Object' ? `${kind} ${fields}` : fields;
 	}
 }
 

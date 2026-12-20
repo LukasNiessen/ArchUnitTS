@@ -280,7 +280,7 @@ it('business layer should not depend on presentation', async () => {
 });
 ```
 
-All of these count as dependencies: `import` and `import type`, re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')` and `require('./x')` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name (`import type` included), as in earlier versions. Other references count only when you opt in with `{ extendedDependencies: true }` (see [Extended dependencies](#extended-dependencies)): re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
 ### Naming Conventions
 
@@ -642,7 +642,8 @@ await expect(rule).toPassAsync(options);
 ```
 
 Here `options` can be used to enable logging, disable caching, allow empty tests,
-or opt into best-effort extraction when a referenced TypeScript config is broken.
+count dependencies that are not import declarations, or opt into best-effort
+extraction when a referenced TypeScript config is broken.
 
 ```javascript
 {
@@ -653,6 +654,8 @@ or opt into best-effort extraction when a referenced TypeScript config is broken
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
+  // also count re-exports, import x = require(), and import(), require() and import('./x').Type anywhere in a file as dependencies
+  extendedDependencies: true,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
   clearCache: true // reading nodes, imports etc is normally cached,
@@ -738,10 +741,26 @@ interface CheckOptions {
     level: 'debug' | 'info' | 'warn' | 'error';
   };
   allowEmptyTests?: boolean; // Default: false
+  extendedDependencies?: boolean; // Default: false
   ignoreReferencedConfigErrors?: boolean; // Default: false
   clearCache?: boolean; // Default: false
 }
 ```
+
+#### Extended dependencies
+
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name, as in all earlier versions. With `extendedDependencies: true`, these count as dependencies too:
+
+- re-exports, such as barrel files: `export * from './x'`, `export { a } from './x'`
+- `import x = require('./x')`
+- `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
+- inline type references: `import('./x').Type`
+
+```typescript
+await expect(rule).toPassAsync({ extendedDependencies: true });
+```
+
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules. It is off by default because it can make rules that pass today fail, for example when a cycle closes through a lazy `import()`.
 
 #### Referenced TypeScript config errors
 
@@ -1333,7 +1352,7 @@ Compiled: 'src/presentation/**' = /^src\/presentation(?:\/|\/(?:(?!(?:\/|^)\.).)
           'src/database/**' = /^src\/database(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
 
 1. src/presentation/orders.ts:1:1 → src/database/db.ts   import '../database/db'
-2. src/presentation/orders.ts:4:29 → src/database/users.ts   import('../database/users')
+2. src/presentation/users.ts:2:1 → src/database/users.ts   import type '../database/users'
 
 Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
 ```

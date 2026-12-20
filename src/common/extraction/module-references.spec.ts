@@ -134,6 +134,15 @@ describe('collectModuleReferences', () => {
 		expect(references).toEqual([]);
 	});
 
+	it('reads import declarations as earlier versions did, even malformed ones', () => {
+		// `import x from y` does not compile, but earlier versions still resolved 'y'
+		for (const complete of [false, true]) {
+			expect(collect('import x from y;', complete).map((r) => r.specifier)).toEqual(
+				['y']
+			);
+		}
+	});
+
 	it('does not treat other functions or methods as require', () => {
 		const references = collect(
 			["loader.require('../db/db');", "requireAll('../db/db');"].join('\n')

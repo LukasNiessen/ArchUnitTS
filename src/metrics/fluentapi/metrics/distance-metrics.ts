@@ -2,9 +2,6 @@ import {
 	ArchRule,
 	Checkable,
 	CheckOptions,
-	CompiledPattern,
-	compiledGlobs,
-	describeSelection,
 	describeThreshold,
 } from '../../../common/fluentapi';
 import { Violation, EmptyTestViolation } from '../../../common/assertion';
@@ -113,8 +110,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			new Abstractness(),
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -126,8 +122,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			new Instability(),
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -139,8 +134,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			new DistanceFromMainSequence(),
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -152,8 +146,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			new CouplingFactor(),
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -165,8 +158,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			new NormalizedDistance(),
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -178,8 +170,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			'zone-of-pain',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -191,8 +182,7 @@ export class DistanceMetricsBuilder {
 			this.tsConfigFilePath,
 			'zone-of-uselessness',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -254,8 +244,7 @@ export class DistanceThresholdBuilder {
 		readonly tsConfigFilePath: string | undefined,
 		readonly metric: DistanceMetric,
 		readonly targetFile?: string,
-		readonly targetFolder?: string,
-		readonly inheritedFilters: Filter[] = []
+		readonly targetFolder?: string
 	) {}
 
 	/**
@@ -268,8 +257,7 @@ export class DistanceThresholdBuilder {
 			threshold,
 			'above',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -283,8 +271,7 @@ export class DistanceThresholdBuilder {
 			threshold,
 			'below',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -298,8 +285,7 @@ export class DistanceThresholdBuilder {
 			threshold,
 			'equal',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -313,8 +299,7 @@ export class DistanceThresholdBuilder {
 			threshold,
 			'above-equal',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 
@@ -328,8 +313,7 @@ export class DistanceThresholdBuilder {
 			threshold,
 			'below-equal',
 			this.targetFile,
-			this.targetFolder,
-			this.inheritedFilters
+			this.targetFolder
 		);
 	}
 }
@@ -344,18 +328,13 @@ export class DistanceCondition extends ArchRule implements Checkable {
 		readonly threshold: number,
 		readonly comparison: MetricComparison,
 		readonly targetFile?: string,
-		readonly targetFolder?: string,
-		readonly inheritedFilters: Filter[] = []
+		readonly targetFolder?: string
 	) {
 		super();
 	}
 
 	protected describeRule(): string {
-		return `${describeDistanceSelection(this.inheritedFilters, this.targetFile, this.targetFolder)} should have ${this.metric.name} ${describeThreshold(this.comparison, this.threshold)}`;
-	}
-
-	protected compiledPatterns(): CompiledPattern[] {
-		return compiledGlobs(this.inheritedFilters);
+		return `${describeDistanceSelection(this.targetFile, this.targetFolder)} should have ${this.metric.name} ${describeThreshold(this.comparison, this.threshold)}`;
 	}
 
 	/**
@@ -381,25 +360,33 @@ export class DistanceCondition extends ArchRule implements Checkable {
 			options?.logging
 		);
 
-		const filteredResults = selectDistanceFiles(
-			analysisResults,
-			this.inheritedFilters,
-			this.targetFile,
-			this.targetFolder
-		);
-		sharedLogger.logProgress(
-			`Filtered to ${filteredResults.length} of ${analysisResults.length} files`,
-			options?.logging
-		);
+		// Filter results if needed
+		let filteredResults = analysisResults;
+		const filterArr = [];
+		if (this.targetFile) {
+			filterArr.push(this.targetFile);
+			filteredResults = analysisResults.filter((result) =>
+				result.filePath.includes(this.targetFile!)
+			);
+			sharedLogger.logProgress(
+				`Filtered to target file: ${this.targetFile}, ${filteredResults.length} results remaining`,
+				options?.logging
+			);
+		} else if (this.targetFolder) {
+			filterArr.push(this.targetFolder);
+			filteredResults = analysisResults.filter((result) =>
+				result.filePath.includes(this.targetFolder!)
+			);
+			sharedLogger.logProgress(
+				`Filtered to target folder: ${this.targetFolder}, ${filteredResults.length} results remaining`,
+				options?.logging
+			);
+		}
 
 		// Check for empty test condition
-		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
+		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
-				distanceSelectionPatterns(
-					this.inheritedFilters,
-					this.targetFile,
-					this.targetFolder
-				),
+				filterArr,
 				undefined,
 				false,
 				'filesWithTypes'
@@ -472,18 +459,13 @@ export class ZoneCondition extends ArchRule implements Checkable {
 		readonly tsConfigFilePath: string | undefined,
 		readonly zoneType: 'zone-of-pain' | 'zone-of-uselessness',
 		readonly targetFile?: string,
-		readonly targetFolder?: string,
-		readonly inheritedFilters: Filter[] = []
+		readonly targetFolder?: string
 	) {
 		super();
 	}
 
 	protected describeRule(): string {
-		return `${describeDistanceSelection(this.inheritedFilters, this.targetFile, this.targetFolder)} should not be in the ${this.zoneType.replace(/-/g, ' ')}`;
-	}
-
-	protected compiledPatterns(): CompiledPattern[] {
-		return compiledGlobs(this.inheritedFilters);
+		return `${describeDistanceSelection(this.targetFile, this.targetFolder)} should not be in the ${this.zoneType.replace(/-/g, ' ')}`;
 	}
 
 	/**
@@ -509,25 +491,33 @@ export class ZoneCondition extends ArchRule implements Checkable {
 			options?.logging
 		);
 
-		const filteredResults = selectDistanceFiles(
-			analysisResults,
-			this.inheritedFilters,
-			this.targetFile,
-			this.targetFolder
-		);
-		sharedLogger.logProgress(
-			`Filtered to ${filteredResults.length} of ${analysisResults.length} files`,
-			options?.logging
-		);
+		// Filter results if needed
+		let filteredResults = analysisResults;
+		const filterArr = [];
+		if (this.targetFile) {
+			filterArr.push(this.targetFile);
+			filteredResults = analysisResults.filter((result) =>
+				result.filePath.includes(this.targetFile!)
+			);
+			sharedLogger.logProgress(
+				`Filtered to target file: ${this.targetFile}, ${filteredResults.length} results remaining`,
+				options?.logging
+			);
+		} else if (this.targetFolder) {
+			filterArr.push(this.targetFolder);
+			filteredResults = analysisResults.filter((result) =>
+				result.filePath.includes(this.targetFolder!)
+			);
+			sharedLogger.logProgress(
+				`Filtered to target folder: ${this.targetFolder}, ${filteredResults.length} results remaining`,
+				options?.logging
+			);
+		}
 
 		// Check for empty test condition
-		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
+		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
-				distanceSelectionPatterns(
-					this.inheritedFilters,
-					this.targetFile,
-					this.targetFolder
-				),
+				filterArr,
 				undefined,
 				false,
 				'filesWithTypes'
@@ -590,47 +580,18 @@ export class ZoneCondition extends ArchRule implements Checkable {
 }
 
 /**
- * The files a distance or zone rule checks: those in its target file or folder (a
- * substring of the path) that also match the filters of `metrics()`.
+ * The files a distance or zone rule checks, as a phrase. Like the check itself, it
+ * names only the target file or folder (a substring of the path); the filters of
+ * `metrics()` apply to `summary()` and `exportAsHTML()`, not to these rules.
  */
-function selectDistanceFiles(
-	results: FileAnalysisResult[],
-	inheritedFilters: Filter[],
-	targetFile?: string,
-	targetFolder?: string
-): FileAnalysisResult[] {
-	const target = targetFile ?? targetFolder;
-	return results.filter(
-		(result) =>
-			(target === undefined || result.filePath.includes(target)) &&
-			matchesDistanceFilters(result, inheritedFilters)
-	);
-}
-
-function distanceSelectionPatterns(
-	inheritedFilters: Filter[],
-	targetFile?: string,
-	targetFolder?: string
-): (Filter | string)[] {
-	const target = targetFile ?? targetFolder;
-	return [...inheritedFilters, ...(target !== undefined ? [target] : [])];
-}
-
-function describeDistanceSelection(
-	inheritedFilters: Filter[],
-	targetFile?: string,
-	targetFolder?: string
-): string {
-	if (targetFile !== undefined && inheritedFilters.length === 0) {
+function describeDistanceSelection(targetFile?: string, targetFolder?: string): string {
+	if (targetFile) {
 		return `file '${targetFile}'`;
 	}
-	const target =
-		targetFile !== undefined
-			? [`in file '${targetFile}'`]
-			: targetFolder !== undefined
-				? [`in folder '${targetFolder}'`]
-				: [];
-	return describeSelection('files', inheritedFilters, target);
+	if (targetFolder) {
+		return `files in folder '${targetFolder}'`;
+	}
+	return 'files';
 }
 
 function matchesDistanceFilters(

@@ -213,7 +213,11 @@ const graphCacheKey = (
 	configFileName: string | undefined,
 	options: CheckOptions | undefined
 ): string =>
-	JSON.stringify([configFileName, options?.ignoreReferencedConfigErrors ?? false]);
+	JSON.stringify([
+		configFileName,
+		options?.ignoreReferencedConfigErrors ?? false,
+		options?.extendedDependencies === true,
+	]);
 
 export const clearGraphCache = (options?: CheckOptions): void => {
 	const cacheSize = graphCache.size;
@@ -345,11 +349,13 @@ const extractGraphUncached = async (
 			);
 		}
 
-		// Project files are searched completely: re-exports, dynamic imports, require()
-		// and inline type imports are dependencies too. Files outside the project
-		// (node_modules, TypeScript's lib files) keep the cheap top-level import scan.
+		// By default only top-level import declarations are dependencies. With
+		// extendedDependencies, project files are searched completely: re-exports,
+		// import-equals, dynamic imports, require() and inline type imports count too.
+		// Files outside the project (node_modules, TypeScript's lib files) always keep
+		// the cheap top-level import scan.
 		const references = collectModuleReferences(sourceFile, {
-			complete: isProjectFile,
+			complete: isProjectFile && options?.extendedDependencies === true,
 		});
 
 		for (const reference of references) {
