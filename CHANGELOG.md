@@ -1,3 +1,11 @@
+# [2.6.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.5...v2.6.0) (2026-12-21)
+
+
+### Features
+
+* explain failing architecture rules to people and coding agents ([46404a9](https://github.com/LukasNiessen/ArchUnitTS/commit/46404a91eae0dc7d9aa1c757f81df00ba6979588))
+* make the new dependency kinds opt-in with extendedDependencies ([6e6d3af](https://github.com/LukasNiessen/ArchUnitTS/commit/6e6d3afd76177f8bad998678781f31687ba07e32))
+
 ## [2.5.5](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.4...v2.5.5) (2026-11-13)
 
 
