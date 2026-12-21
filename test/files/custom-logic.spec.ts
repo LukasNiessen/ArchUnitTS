@@ -1,4 +1,4 @@
-import { FileInfo, projectFiles } from '../..';
+import { CustomFileViolation, FileInfo, projectFiles } from '../..';
 
 describe('Custom File Logic', () => {
 	it('should allow custom file conditions with assertions', async () => {
@@ -13,7 +13,13 @@ describe('Custom File Logic', () => {
 			.adhereTo(customCondition, 'File should have 50 lines or less')
 			.check();
 
-		expect(violations.length).toBeLessThan(50);
+		// The count depends on this repository's own files, so assert what the rule
+		// reports rather than how many files it finds.
+		expect(violations.length).toBeGreaterThan(0);
+		for (const violation of violations as CustomFileViolation[]) {
+			expect(violation.message).toBe('File should have 50 lines or less');
+			expect(violation.fileInfo.linesOfCode).toBeGreaterThan(50);
+		}
 	});
 
 	it('should support custom file filtering and assertions', async () => {

@@ -1,4 +1,13 @@
-import { Violation, EmptyTestViolation } from '../../common/assertion';
+import path from 'path';
+import {
+	Violation,
+	EmptyTestViolation,
+	describeEmptySelection,
+} from '../../common/assertion';
+import { Edge } from '../../common/extraction/graph';
+import { ProjectedEdge } from '../../common/projection';
+import { ImportKind } from '../../common/util/import-kinds';
+import { writtenPatterns } from '../../common/regex-factory';
 import {
 	ViolatingNode,
 	ViolatingCycle,
@@ -8,284 +17,217 @@ import {
 import { ViolatingEdge } from '../../slices/assertion';
 import { MetricViolation } from '../../metrics/assertion';
 import { FileCountViolation } from '../../metrics/fluentapi/metrics/count-metrics';
+import { CustomMetricViolation } from '../../metrics/fluentapi/metrics/metrics-things';
+import {
+	DistanceViolation,
+	ZoneViolation,
+} from '../../metrics/fluentapi/metrics/distance-metrics';
 import { TestViolation } from './result-factory';
 import { ColorUtils } from './color-utils';
-import { getPatternString } from '../../common/regex-factory';
-import { Filter } from '../../common';
-import path from 'path';
 
-class UnknownTestViolation implements TestViolation {
-	details: Object = Object();
-	message: string = 'Unknown Violation found';
-	constructor(details: Object = Object()) {
-		this.details = details;
-	}
-}
-
+/**
+ * Turns violations into the lines of a failure message. Each violation starts with
+ * where it is (`path:line:col` when known), so people and tools can jump to it.
+ * What the rule demands is said once, in the header the ResultFactory writes.
+ */
 export class ViolationFactory {
-	// Convert relative path to absolute path
-	private static preparePath(relativePath: string): string {
-		const makePathAbsolute = false;
-		if (!makePathAbsolute) {
-			return path.normalize(relativePath);
-		}
-		// If the path is already absolute (contains : or starts with /), return it
-		if (relativePath.includes(':') || relativePath.startsWith('/')) {
-			return path.normalize(relativePath);
-		}
-
-		// For relative paths, use Node.js path handling
-		// This will resolve against the current working directory
-		try {
-			const path = require('path');
-			const cwd = process.cwd();
-			// Convert to forward slashes for better IDE clickability
-			return path.normalize(path.resolve(cwd, relativePath));
-		} catch {
-			// Fallback in case we're not in Node environment
-			return path.normalize(relativePath);
-		}
+	/**
+	 * @param violation a violation returned by `check()`
+	 * @param projectRoot the folder that the violation's relative file paths start from
+	 * (the folder of the tsconfig), if not the working directory. Paths are shown
+	 * relative to the working directory, so that they can be opened from there.
+	 */
+	public static from(violation: Violation, projectRoot?: string): TestViolation {
+		return {
+			message: this.describe(violation, projectRoot),
+			details: violation,
+		};
 	}
 
-	public static from(violation: Violation): TestViolation {
-		if (violation instanceof ViolatingNode) {
-			return this.fromViolatingFile(violation);
+	private static describe(violation: Violation, projectRoot?: string): string {
+		if (violation === null || violation === undefined) {
+			return `A violation without details (${String(violation)})`;
 		}
+		const inProject = (file: string): string => fromProject(file, projectRoot);
 		if (violation instanceof EmptyTestViolation) {
-			return this.fromEmptyTestViolation(violation);
-		}
-		if (violation instanceof ViolatingEdge) {
-			return this.fromViolatingEdge(violation);
-		}
-		if (violation instanceof ViolatingCycle) {
-			return this.fromViolatingCycle(violation);
+			return this.emptyTest(violation);
 		}
 		if (violation instanceof ViolatingFileDependency) {
-			return this.fromViolatingFileDependency(violation);
+			return this.projectedEdges([violation.dependency], inProject);
 		}
-		if (violation instanceof MetricViolation) {
-			return this.fromMetricViolation(violation);
+		if (violation instanceof ViolatingCycle) {
+			return this.projectedEdges(violation.cycle, inProject);
 		}
-		if (violation instanceof FileCountViolation) {
-			return this.fromFileCountViolation(violation);
+		if (violation instanceof ViolatingEdge) {
+			const edge = violation.projectedEdge;
+			const header = `${edge.sourceLabel} ${ColorUtils.gray('→')} ${edge.targetLabel}`;
+			return [
+				header,
+				...edge.cumulatedEdges.map((cumulated) =>
+					this.edge(cumulated, inProject)
+				),
+			].join('\n');
+		}
+		if (violation instanceof ViolatingNode) {
+			return ColorUtils.blue(inProject(violation.projectedNode.label));
 		}
 		if (violation instanceof CustomFileViolation) {
-			return this.fromCustomFileViolation(violation);
+			return ColorUtils.blue(inProject(violation.fileInfo.path));
 		}
-		return new UnknownTestViolation(violation);
-	}
-	private static fromMetricViolation(metric: MetricViolation): TestViolation {
-		const comparisonText = this.getComparisonDescription(metric.comparison);
-		const message = `${ColorUtils.formatViolationType('Metric violation')} in class '${ColorUtils.cyan(metric.className)}':
-   File: ${ColorUtils.formatFilePath(`${this.preparePath(metric.filePath)}:1:1`)}
-   Metric: ${ColorUtils.formatMetricValue(metric.metricName)}
-   Actual value: ${ColorUtils.formatMetricValue(metric.metricValue.toString())}
-   Expected: ${ColorUtils.formatRule(`${comparisonText} ${metric.threshold}`)}`;
-
-		return {
-			message,
-			details: metric,
-		};
-	}
-	private static fromFileCountViolation(violation: FileCountViolation): TestViolation {
-		const comparisonText = this.getComparisonDescription(violation.comparison);
-		const message = `${ColorUtils.formatViolationType('File count violation')}:
-   File: ${ColorUtils.formatFilePath(`${this.preparePath(violation.filePath)}:1:1`)}
-   Metric: ${ColorUtils.formatMetricValue(violation.metricName)}
-   Actual value: ${ColorUtils.formatMetricValue(violation.metricValue.toString())}
-   Expected: ${ColorUtils.formatRule(`${comparisonText} ${violation.threshold}`)}`;
-
-		return {
-			message,
-			details: violation,
-		};
-	}
-	private static fromCustomFileViolation(
-		violation: CustomFileViolation
-	): TestViolation {
-		const message = `${ColorUtils.formatViolationType('Custom file condition violation')}:
-   File: ${ColorUtils.formatFilePath(`${this.preparePath(violation.fileInfo.path)}:1:1`)}
-   Rule: ${ColorUtils.formatRule(violation.message)}
-
-   ${ColorUtils.dim('File details:')}
-   ${ColorUtils.dim(`• Name: ${violation.fileInfo.name}`)}
-   ${ColorUtils.dim(`• Extension: ${violation.fileInfo.extension}`)}
-   ${ColorUtils.dim(`• Directory: ${this.preparePath(violation.fileInfo.directory)}`)}
-   ${ColorUtils.dim(`• Lines of code: ${violation.fileInfo.linesOfCode}`)}`;
-
-		return {
-			message,
-			details: violation,
-		};
-	}
-	private static fromViolatingFile(file: ViolatingNode): TestViolation {
-		const action = file.isNegated ? 'should not match' : 'should match';
-		const message = `${ColorUtils.formatViolationType('File pattern violation')}:
-   File: ${ColorUtils.formatFilePath(`${this.preparePath(file.projectedNode.label)}:1:1`)}
-   File: (${this.preparePath(file.projectedNode.label)}:1:1)
-   Rule: ${ColorUtils.formatRule(`${action} pattern '${file.checkPattern}'`)}`;
-
-		return {
-			message,
-			details: file,
-		};
+		if (violation instanceof MetricViolation) {
+			return this.measured(
+				violation.filePath,
+				`class '${violation.className}', ${violation.metricName} = ${formatNumber(violation.metricValue)}`
+			);
+		}
+		if (violation instanceof CustomMetricViolation) {
+			return this.measured(
+				violation.filePath,
+				`class '${violation.className}', ${violation.metricName} = ${formatNumber(violation.metricValue)}`
+			);
+		}
+		if (violation instanceof FileCountViolation) {
+			return this.measured(
+				violation.filePath,
+				`${violation.metricName} = ${formatNumber(violation.metricValue)}`
+			);
+		}
+		if (violation instanceof DistanceViolation) {
+			return this.measured(
+				violation.filePath,
+				`${violation.metric} = ${formatNumber(violation.metricValue)}`
+			);
+		}
+		if (violation instanceof ZoneViolation) {
+			return this.measured(
+				violation.filePath,
+				`Abstractness = ${formatNumber(violation.abstractness)}, Instability = ${formatNumber(violation.instability)}`
+			);
+		}
+		return this.unknown(violation);
 	}
 
-	private static fromEmptyTestViolation(emptyTest: EmptyTestViolation): TestViolation {
-		let patternString = '';
-		const filters = emptyTest.filters;
-		if (filters.length > 0) {
-			if (typeof filters[0] === 'string') {
-				patternString = filters.join(',');
-			} else {
-				patternString = (filters as Filter[])
-					.map((filter) => getPatternString(filter.regExp))
-					.join(', ');
+	private static emptyTest(violation: EmptyTestViolation): string {
+		const { singular, plural, role } = describeEmptySelection(violation.selection);
+		const first =
+			violation.filters.length > 0
+				? `Empty test: no ${singular} matches ${writtenPatterns(violation.filters)} (${role}), so it checks nothing.`
+				: `Empty test: this rule found no ${plural} to check, so it checks nothing.`;
+		return [
+			ColorUtils.yellow(first),
+			`This check is deliberate: a rule that selects no ${plural} always passes and protects nothing.`,
+			`Usually the pattern has a typo, or the ${plural} were moved or renamed.`,
+			'If the selection is meant to be empty, or you have another clear reason, you can turn this check off with { allowEmptyTests: true }.',
+		].join('\n');
+	}
+
+	/**
+	 * One line per import behind the given dependencies.
+	 */
+	private static projectedEdges(
+		edges: ProjectedEdge[],
+		inProject: (file: string) => string
+	): string {
+		return edges
+			.flatMap((edge) =>
+				edge.cumulatedEdges.length > 0
+					? edge.cumulatedEdges.map((cumulated) =>
+							this.edge(cumulated, inProject)
+						)
+					: [
+							`${ColorUtils.blue(inProject(edge.sourceLabel))} ${ColorUtils.gray('→')} ${ColorUtils.blue(inProject(edge.targetLabel))}`,
+						]
+			)
+			.join('\n');
+	}
+
+	private static edge(edge: Edge, inProject: (file: string) => string): string {
+		const sourceFile = ColorUtils.blue(inProject(edge.source));
+		const source =
+			edge.line !== undefined
+				? `${sourceFile}${ColorUtils.gray(`:${edge.line}:${edge.column ?? 1}`)}`
+				: sourceFile;
+		const reference =
+			edge.specifier !== undefined
+				? `   ${ColorUtils.dim(referenceAsWritten(edge.specifier, edge.importKinds ?? []))}`
+				: '';
+		return `${source} ${ColorUtils.gray('→')} ${ColorUtils.blue(inProject(edge.target))}${reference}`;
+	}
+
+	private static measured(filePath: string, measurement: string): string {
+		return `${ColorUtils.blue(displayPath(filePath))}   ${measurement}`;
+	}
+
+	/**
+	 * Violations of custom checkables: their own message, or their fields. Never throws,
+	 * so that describing a violation cannot hide it.
+	 */
+	private static unknown(violation: Violation): string {
+		try {
+			const message = (violation as { message?: unknown }).message;
+			if (typeof message === 'string' && message.trim().length > 0) {
+				return message;
 			}
-		}
-
-		const message = `${ColorUtils.formatViolationType('Empty test violation')}:
-   ${ColorUtils.formatRule('No files found matching the specified pattern(s)')}
-   Patterns: ${ColorUtils.formatMetricValue(patternString)}
-
-   ${ColorUtils.yellow('This usually indicates:')}
-   ${ColorUtils.dim('• Pattern is too restrictive or incorrect')}
-   ${ColorUtils.dim('• Files might not exist in the expected location')}
-   ${ColorUtils.dim('• Test is not actually testing anything')}
-
-   ${ColorUtils.cyan('To fix:')}
-   ${ColorUtils.dim('• Verify the patterns match existing files')}
-   ${ColorUtils.dim('• Use .check({ allowEmptyTests: true }) to disable this check')}`;
-
-		return {
-			message,
-			details: emptyTest,
-		};
-	}
-	private static fromViolatingEdge(edge: ViolatingEdge): TestViolation {
-		// Extract actual file paths from cumulatedEdges for more detailed reporting
-		const actualFiles = edge.projectedEdge.cumulatedEdges.map((e) => ({
-			source: e.source,
-			target: e.target,
-			importKinds: e.importKinds,
-		}));
-
-		// Create a comprehensive violation message
-		let message = `${ColorUtils.formatViolationType('Slice dependency violation')}:
-   From slice: ${ColorUtils.formatFilePath(`${this.preparePath(edge.projectedEdge.sourceLabel)}:1:1`)}
-   To slice: ${ColorUtils.formatFilePath(`${this.preparePath(edge.projectedEdge.targetLabel)}:1:1`)}
-   Rule: ${ColorUtils.formatRule('This dependency is not allowed')}`;
-
-		// Add detailed file-level information if available
-		if (actualFiles.length > 0) {
-			message += `\n\n   ${ColorUtils.formatViolationType('Violating dependencies:')}`;
-			actualFiles.forEach((file, index) => {
-				const importInfo =
-					file.importKinds && file.importKinds.length > 0
-						? ` (${file.importKinds.join(', ')})`
-						: '';
-				message += `\n   ${index + 1}. ${ColorUtils.formatFilePath(`${this.preparePath(file.source)}:1:1`)} → ${ColorUtils.formatFilePath(`${this.preparePath(file.target)}:1:1`)}${importInfo}`;
-			});
-		}
-
-		return {
-			message,
-			details: edge,
-		};
-	}
-	private static fromViolatingFileDependency(
-		edge: ViolatingFileDependency
-	): TestViolation {
-		const ruleDescription = edge.isNegated
-			? 'This dependency should not exist'
-			: 'This dependency violates the architecture rule';
-
-		// Extract actual file paths from cumulatedEdges for more detailed reporting
-		const actualFiles = edge.dependency.cumulatedEdges.map((e) => ({
-			source: e.source,
-			target: e.target,
-			importKinds: e.importKinds,
-		}));
-
-		let message = `${ColorUtils.formatViolationType('File dependency violation')}:
-   From pattern: ${ColorUtils.formatFilePath(`${this.preparePath(edge.dependency.sourceLabel)}:1:1`)}
-   To pattern: ${ColorUtils.formatFilePath(`${this.preparePath(edge.dependency.targetLabel)}:1:1`)}
-   Rule: ${ColorUtils.formatRule(ruleDescription)}`;
-
-		// Add detailed file-level information if available
-		if (actualFiles.length > 0) {
-			message += `\n\n   ${ColorUtils.formatViolationType('Violating dependencies:')}`;
-			actualFiles.forEach((file, index) => {
-				const importInfo =
-					file.importKinds && file.importKinds.length > 0
-						? ` (${file.importKinds.join(', ')})`
-						: '';
-				message += `\n   ${index + 1}. ${ColorUtils.formatFilePath(`${this.preparePath(file.source)}:1:1`)} → ${ColorUtils.formatFilePath(`${this.preparePath(file.target)}:1:1`)}${importInfo}`;
-			});
-		}
-
-		return {
-			message,
-			details: edge,
-		};
-	}
-	private static fromViolatingCycle(cycle: ViolatingCycle): TestViolation {
-		// Make each file in the cycle clickable with colors
-		const coloredCycle = cycle.cycle
-			.map((edge) =>
-				ColorUtils.formatFilePath(`${this.preparePath(edge.sourceLabel)}:1:1`)
-			)
-			.concat(
-				ColorUtils.formatFilePath(
-					`${this.preparePath(cycle.cycle[cycle.cycle.length - 1].targetLabel)}:1:1`
-				)
-			)
-			.join(` ${ColorUtils.gray('→')} `);
-
-		let message = `${ColorUtils.formatViolationType('Circular dependency detected')}:
-   Cycle: ${coloredCycle}
-   Rule: ${ColorUtils.formatRule('Circular dependencies are not allowed')}`;
-
-		// Add detailed file-level information for each edge in the cycle
-		const hasDetailedFiles = cycle.cycle.some(
-			(edge) => edge.cumulatedEdges && edge.cumulatedEdges.length > 0
-		);
-		if (hasDetailedFiles) {
-			message += `\n\n   ${ColorUtils.formatViolationType('Detailed cycle dependencies:')}`;
-			cycle.cycle.forEach((edge, index) => {
-				if (edge.cumulatedEdges && edge.cumulatedEdges.length > 0) {
-					message += `\n   ${index + 1}. ${ColorUtils.formatFilePath(`${this.preparePath(edge.sourceLabel)}:1:1`)} → ${ColorUtils.formatFilePath(`${this.preparePath(edge.targetLabel)}:1:1`)}`;
-					edge.cumulatedEdges.forEach((file, fileIndex) => {
-						const importInfo =
-							file.importKinds && file.importKinds.length > 0
-								? ` (${file.importKinds.join(', ')})`
-								: '';
-						message += `\n      ${String.fromCharCode(97 + fileIndex)}. ${ColorUtils.formatFilePath(`${this.preparePath(file.source)}:1:1`)} → ${ColorUtils.formatFilePath(`${this.preparePath(file.target)}:1:1`)}${importInfo}`;
-					});
-				}
-			});
-		}
-
-		return {
-			message,
-			details: cycle,
-		};
-	}
-
-	private static getComparisonDescription(comparison: string): string {
-		switch (comparison) {
-			case 'below':
-				return 'should be below';
-			case 'below-equal':
-				return 'should be below or equal to';
-			case 'above':
-				return 'should be above';
-			case 'above-equal':
-				return 'should be above or equal to';
-			case 'equal':
-				return 'should be equal to';
-			default:
-				return 'should be';
+			const ownToString = (violation as { toString?: () => string }).toString;
+			if (
+				typeof ownToString === 'function' &&
+				ownToString !== Object.prototype.toString
+			) {
+				return String(violation);
+			}
+			const kind = violation?.constructor?.name;
+			const fields = safeJson(violation);
+			return kind && kind !== 'Object' ? `${kind} ${fields}` : fields;
+		} catch {
+			return 'Unknown Violation found';
 		}
 	}
 }
+
+/**
+ * How a file refers to another one, e.g. `import '../db/db'` or `import('./a')`.
+ */
+const referenceAsWritten = (specifier: string, kinds: ImportKind[]): string => {
+	const quoted = `'${specifier}'`;
+	const typeOnly = kinds.includes(ImportKind.TYPE) && !kinds.includes(ImportKind.VALUE);
+	if (kinds.includes(ImportKind.REQUIRE)) {
+		return `require(${quoted})`;
+	}
+	if (kinds.includes(ImportKind.DYNAMIC)) {
+		return `import(${quoted})`;
+	}
+	if (kinds.includes(ImportKind.RE_EXPORT)) {
+		return `export ${typeOnly ? 'type ' : ''}from ${quoted}`;
+	}
+	return `import ${typeOnly ? 'type ' : ''}${quoted}`;
+};
+
+/** A path of the project (relative to `projectRoot`) as the working directory sees it. */
+const fromProject = (filePath: string, projectRoot?: string): string =>
+	displayPath(
+		projectRoot !== undefined && !path.isAbsolute(filePath)
+			? path.resolve(projectRoot, filePath)
+			: filePath
+	);
+
+/** A path relative to the working directory when it lies inside it. */
+const displayPath = (filePath: string): string => {
+	if (!path.isAbsolute(filePath)) {
+		return filePath;
+	}
+	const relative = path.relative(process.cwd(), filePath);
+	return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+		? relative.split(path.sep).join('/')
+		: filePath;
+};
+
+const formatNumber = (value: number): string =>
+	Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+
+const safeJson = (value: unknown): string => {
+	try {
+		return JSON.stringify(value) ?? String(value);
+	} catch {
+		return String(value);
+	}
+};

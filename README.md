@@ -48,7 +48,8 @@ it('presentation layer should not depend on database layer', async () => {
     .inFolder('src/presentation/**')
     .shouldNot()
     .dependOnFiles()
-    .inFolder('src/database/**');
+    .inFolder('src/database/**')
+    .because('the presentation layer reaches the database only through services');
 
   await expect(rule).toPassAsync();
 });
@@ -65,6 +66,8 @@ it('business layer should not depend on database layer', async () => {
 
 // More layers ...
 ```
+
+`.because()` is optional. It says why a rule exists, and the reason is printed with every failure of the rule.
 
 Lastly we ensure that some code metric rules are met.
 
@@ -126,6 +129,19 @@ test:
     paths:
       - reports
 ```
+
+### Architecture Tests and Coding Agents
+
+A coding agent sees a failing rule like any failing test: the rule, its reason and the location of every offending import (see [Informative Error Messages](#-informative-error-messages)). To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
+
+```markdown
+## Architecture rules
+
+- Architecture tests (ArchUnitTS) in `test/architecture.spec.ts` record deliberate design decisions, such as which folders may depend on which. They run with the normal test suite (`npm test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task includes that.
+```
+
+Adapt the path and the command to your project. Give your rules a reason with `.because()`: whoever fixes a violation, person or agent, then sees why the rule exists.
 
 ## 🚐 Setup 
 
@@ -240,6 +256,8 @@ it('services should be free of cycles', async () => {
 });
 ```
 
+A failing cycle rule lists the shortest cycle through each file that is part of a cycle, with the import behind every step. A few imports of a barrel file (`index.ts`) can create hundreds of overlapping cycles, so not every possible cycle is listed. Fix the listed ones and run the rule again.
+
 ### Layer Dependencies
 
 ```typescript
@@ -261,6 +279,8 @@ it('business layer should not depend on presentation', async () => {
   await expect(rule).toPassAsync();
 });
 ```
+
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name (`import type` included), as in earlier versions. Other references count only when you opt in with `{ extendedDependencies: true }` (see [Extended dependencies](#extended-dependencies)): re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
 ### Naming Conventions
 
@@ -622,7 +642,8 @@ await expect(rule).toPassAsync(options);
 ```
 
 Here `options` can be used to enable logging, disable caching, allow empty tests,
-or opt into best-effort extraction when a referenced TypeScript config is broken.
+count dependencies that are not import declarations, or opt into best-effort
+extraction when a referenced TypeScript config is broken.
 
 ```javascript
 {
@@ -633,6 +654,8 @@ or opt into best-effort extraction when a referenced TypeScript config is broken
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
+  // also count re-exports, import x = require(), and import(), require() and import('./x').Type anywhere in a file as dependencies
+  extendedDependencies: true,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
   clearCache: true // reading nodes, imports etc is normally cached,
@@ -718,10 +741,26 @@ interface CheckOptions {
     level: 'debug' | 'info' | 'warn' | 'error';
   };
   allowEmptyTests?: boolean; // Default: false
+  extendedDependencies?: boolean; // Default: false
   ignoreReferencedConfigErrors?: boolean; // Default: false
   clearCache?: boolean; // Default: false
 }
 ```
+
+#### Extended dependencies
+
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name, as in all earlier versions. With `extendedDependencies: true`, these count as dependencies too:
+
+- re-exports, such as barrel files: `export * from './x'`, `export { a } from './x'`
+- `import x = require('./x')`
+- `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
+- inline type references: `import('./x').Type`
+
+```typescript
+await expect(rule).toPassAsync({ extendedDependencies: true });
+```
+
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules. It is off by default because it can make rules that pass today fail, for example when a cycle closes through a lazy `import()`.
 
 #### Referenced TypeScript config errors
 
@@ -1302,7 +1341,25 @@ Use **eslint-plugin-import** if you want immediate feedback on import/export iss
 
 ## 📢 Informative Error Messages
 
-When tests fail, you get helpful, colorful output with clickable file paths.
+When a rule fails, the message says which rule failed, why it exists and where each violation is, as `file:line:col`:
+
+```
+Architecture rule failed with 2 violations
+
+Rule:     files in folder 'src/presentation/**' should not depend on files in folder 'src/database/**'
+Because:  the presentation layer reaches the database only through services
+Compiled: 'src/presentation/**' = /^src\/presentation(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+          'src/database/**' = /^src\/database(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+
+1. src/presentation/orders.ts:1:1 → src/database/db.ts   import '../database/db'
+2. src/presentation/users.ts:2:1 → src/database/users.ts   import type '../database/users'
+
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+```
+
+Patterns appear as you wrote them. `Compiled:` shows the regular expressions your globs were compiled to, which helps when a pattern does not match what you expect.
+
+Colors are used only when the output goes to a terminal. `NO_COLOR` turns them off, `FORCE_COLOR` turns them on (`FORCE_COLOR=0` turns them off), and `CI=true` turns them off. Logs and coding agents therefore get plain text.
 
 https://github.com/user-attachments/assets/04b26afb-53e9-4507-ba24-c8308b3a7922
 

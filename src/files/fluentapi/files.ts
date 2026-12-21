@@ -1,5 +1,13 @@
-import { extractGraph } from '../../common/extraction';
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { extractGraph, projectRootOf } from '../../common/extraction';
+import {
+	ArchRule,
+	Checkable,
+	CheckOptions,
+	CompiledPattern,
+	compiledGlobs,
+	describeExpectation,
+	describeSelection,
+} from '../../common/fluentapi';
 import { sharedLogger } from '../../common/util/logger';
 import {
 	projectEdges,
@@ -224,31 +232,61 @@ export class DependOnFileConditionBuilder {
 	}
 }
 
-export class DependOnFileCondition implements Checkable {
+export class DependOnFileCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly dependOnFileConditionBuilder: DependOnFileConditionBuilder,
 		readonly dependencyFilters: Filter[]
-	) {}
+	) {
+		super();
+	}
 
 	public inPath(pattern: Pattern, options?: PatternOptions): DependOnFileCondition {
-		return new DependOnFileCondition(this.dependOnFileConditionBuilder, [
-			...this.dependencyFilters,
-			RegexFactory.pathMatcher(pattern, options),
-		]);
+		return this.keepReason(
+			new DependOnFileCondition(this.dependOnFileConditionBuilder, [
+				...this.dependencyFilters,
+				RegexFactory.pathMatcher(pattern, options),
+			])
+		);
 	}
 
 	public withName(name: Pattern, options?: PatternOptions): DependOnFileCondition {
-		return new DependOnFileCondition(this.dependOnFileConditionBuilder, [
-			...this.dependencyFilters,
-			RegexFactory.fileNameMatcher(name, options),
-		]);
+		return this.keepReason(
+			new DependOnFileCondition(this.dependOnFileConditionBuilder, [
+				...this.dependencyFilters,
+				RegexFactory.fileNameMatcher(name, options),
+			])
+		);
 	}
 
 	public inFolder(folder: Pattern, options?: PatternOptions): DependOnFileCondition {
-		return new DependOnFileCondition(this.dependOnFileConditionBuilder, [
+		return this.keepReason(
+			new DependOnFileCondition(this.dependOnFileConditionBuilder, [
+				...this.dependencyFilters,
+				RegexFactory.folderMatcher(folder, options),
+			])
+		);
+	}
+
+	protected describeRule(): string {
+		const builder =
+			this.dependOnFileConditionBuilder.matchPatternFileConditionBuilder;
+		const verb = builder.isNegated ? 'should not depend on' : 'should depend on';
+		return `${describeSelection('files', builder.filesShouldCondition.filters)} ${verb} ${describeSelection('files', this.dependencyFilters)}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs([
+			...this.dependOnFileConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.filters,
 			...this.dependencyFilters,
-			RegexFactory.folderMatcher(folder, options),
 		]);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(
+			this.dependOnFileConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.fileCondition.tsConfigFilePath
+		);
 	}
 
 	public async check(options?: CheckOptions): Promise<Violation[]> {
@@ -313,10 +351,29 @@ export class DependOnFileCondition implements Checkable {
 	}
 }
 
-export class CycleFreeFileCondition implements Checkable {
+export class CycleFreeFileCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly matchPatternFileConditionBuilder: NegatedMatchPatternFileConditionBuilder
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeSelection('files', this.matchPatternFileConditionBuilder.filesShouldCondition.filters)} should have no cycles`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(
+			this.matchPatternFileConditionBuilder.filesShouldCondition.filters
+		);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(
+			this.matchPatternFileConditionBuilder.filesShouldCondition.fileCondition
+				.tsConfigFilePath
+		);
+	}
 
 	/**
 	 * Executes the cycle detection check by analyzing import/export relationships.
@@ -376,11 +433,34 @@ export class CycleFreeFileCondition implements Checkable {
 	}
 }
 
-export class MatchPatternFileCondition implements Checkable {
+export class MatchPatternFileCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly matchPatternFileConditionBuilder: NegatedMatchPatternFileConditionBuilder,
 		readonly filter: Filter
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		const verb = this.matchPatternFileConditionBuilder.isNegated
+			? 'should not'
+			: 'should';
+		return `${describeSelection('files', this.matchPatternFileConditionBuilder.filesShouldCondition.filters)} ${verb} ${describeExpectation(this.filter)}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs([
+			...this.matchPatternFileConditionBuilder.filesShouldCondition.filters,
+			this.filter,
+		]);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(
+			this.matchPatternFileConditionBuilder.filesShouldCondition.fileCondition
+				.tsConfigFilePath
+		);
+	}
 
 	/**
 	 * Executes the pattern matching check against the selected files.
@@ -471,14 +551,30 @@ export class MatchPatternFileCondition implements Checkable {
  *   .check();
  * ```
  */
-export class CustomFileCheckableCondition implements Checkable {
+export class CustomFileCheckableCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly tsConfigFilePath?: string,
 		readonly condition?: CustomFileCondition,
 		readonly message?: string,
 		readonly filters?: Filter[],
 		readonly isNegated?: boolean
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		const verb = this.isNegated ? 'should not adhere to' : 'should adhere to';
+		const condition = this.message ? `'${this.message}'` : 'a custom condition';
+		return `${describeSelection('files', this.filters ?? [])} ${verb} ${condition}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.filters ?? []);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(this.tsConfigFilePath);
+	}
 
 	/**
 	 * Executes the custom file condition check.

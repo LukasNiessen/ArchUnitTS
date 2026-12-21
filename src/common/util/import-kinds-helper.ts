@@ -42,3 +42,31 @@ export const determineImportKinds = (x: ts.ImportDeclaration): ImportKind[] => {
 
 	return kinds;
 };
+
+/**
+ * Import kinds of a re-export (`export ... from './module'`). A re-export makes the
+ * exporting file depend on the module it forwards, exactly like an import does.
+ *
+ *  | Example                              | Kinds                          |
+ *  | ------------------------------------ | ------------------------------ |
+ *  | `export * from './module';`          | VALUE, RE_EXPORT               |
+ *  | `export * as ns from './module';`    | VALUE, RE_EXPORT, NAMESPACE    |
+ *  | `export { a } from './module';`      | VALUE, RE_EXPORT, NAMED        |
+ *  | `export type { A } from './module';` | TYPE, RE_EXPORT, NAMED         |
+ */
+export const determineReExportKinds = (x: ts.ExportDeclaration): ImportKind[] => {
+	const kinds: ImportKind[] = [
+		x.isTypeOnly ? ImportKind.TYPE : ImportKind.VALUE,
+		ImportKind.RE_EXPORT,
+	];
+
+	if (x.exportClause) {
+		if (ts.isNamespaceExport(x.exportClause)) {
+			kinds.push(ImportKind.NAMESPACE);
+		} else if (ts.isNamedExports(x.exportClause)) {
+			kinds.push(ImportKind.NAMED);
+		}
+	}
+
+	return kinds;
+};

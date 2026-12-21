@@ -1,4 +1,4 @@
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { Checkable, CheckOptions, describeRule } from '../../common/fluentapi';
 import { ResultFactory } from '../common/result-factory';
 import { ViolationFactory } from '../common/violation-factory';
 
@@ -12,8 +12,15 @@ export const jasmineMatcher = {
 				};
 			}
 			const violations = await checkable.check(options);
-			const testViolations = violations.map((v) => ViolationFactory.from(v));
-			const result = ResultFactory.result(false, testViolations);
+			const rule = describeRule(checkable);
+			const testViolations = violations.map((v) =>
+				ViolationFactory.from(v, rule?.projectRoot)
+			);
+			const result = ResultFactory.result(
+				false,
+				testViolations,
+				rule
+			);
 			return {
 				pass: result.pass,
 				message: result.message(),

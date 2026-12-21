@@ -74,7 +74,7 @@ ArchUnitTS categorizes imports into different types using `src/common/util/impor
 
 #### Import Analysis Process
 
-1. **Parse Import Statements**: Extract module specifiers from `ImportDeclaration` nodes
+1. **Collect Module References** (`src/common/extraction/module-references.ts`): by default the top-level `import` declarations of every file, as in earlier versions. With the `extendedDependencies` option, project files are searched for every way of depending on a module: `import` declarations, re-exports (`export ... from`, barrel files), `import x = require()`, and dynamic `import()`, `require()` calls and `import('./x').Type` types anywhere in the file; files outside the project still only get their top-level `import` declarations read. Each reference keeps its specifier as written and its line and column, which failure messages print. Only string literal specifiers of the extended kinds can be resolved (`import(someVariable)` is skipped).
 2. **Resolve Module Paths**: Use TypeScript's module resolution to find actual file paths
 3. **Classify Dependencies**: Determine if import is external, internal, or built-in
 4. **Build Dependency Edges**: Create graph connections between files
