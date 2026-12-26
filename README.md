@@ -13,7 +13,7 @@
 
 Enforce architecture rules in TypeScript and JavaScript projects. Check for dependency directions, detect circular dependencies, enforce coding standards and much more. Integrates with every testing framework. Very simple setup and pipeline integration.
 
-🤖 **Agent native.** A failing rule tells coding agents, and people, which rule broke, why it exists and which line to change, so they fix the code rather than the rule. In our [pre-registered study](#what-our-study-found), agents with ArchUnitTS tests introduced no architecture violations; without any rules, 6% of their tickets did.
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
 
 The #1 architecture testing library for TypeScript, measured by downloads.
 
