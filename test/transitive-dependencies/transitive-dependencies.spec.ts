@@ -1,0 +1,184 @@
+import path from 'path';
+import { minimatch } from 'minimatch';
+import { projectFiles, describeRule, Checkable } from '../..';
+import { EmptyTestViolation } from '../../src/common/assertion';
+import { ViolatingTransitiveDependency } from '../../src/files/assertion';
+import { ResultFactory, ViolationFactory } from '../../src/testing/common';
+
+/*
+ * src/domain/order.ts  → src/shared/index.ts (barrel) → src/infra/db.ts → src/infra/pool.ts
+ * src/domain/direct.ts → src/infra/db.ts
+ * src/domain/caller.ts → src/domain/direct.ts
+ * src/domain/long.ts   → src/shared/a.ts ⇄ src/shared/c.ts → src/infra/pool.ts
+ *                      → src/shared/short.ts → src/infra/pool.ts
+ * src/domain/clean.ts  → src/shared/format.ts
+ * src/domain/order.mock.ts → src/infra/pool.ts (test-only code)
+ */
+const project = path.join(__dirname, 'project', 'tsconfig.json');
+
+const P = `${path.relative(process.cwd(), path.dirname(project)).split(path.sep).join('/')}/`;
+
+const domainShouldNotReachInfra = () =>
+	projectFiles(project)
+		.inFolder('src/domain/**', { except: { withName: '*.mock.ts' } })
+		.shouldNot()
+		.transitivelyDependOnFiles()
+		.inFolder('src/infra/**');
+
+const chains = (violations: unknown[]): string[] =>
+	violations.map((violation) => {
+		const { chain } = violation as ViolatingTransitiveDependency;
+		return [chain[0].sourceLabel, ...chain.map((edge) => edge.targetLabel)].join(
+			' > '
+		);
+	});
+
+describe('transitively depend on files', () => {
+	it('finds a dependency through a barrel file, with the whole chain', async () => {
+		const violations = await domainShouldNotReachInfra().check();
+
+		expect(violations.every((v) => v instanceof ViolatingTransitiveDependency)).toBe(
+			true
+		);
+		expect(chains(violations)).toEqual([
+			'src/domain/direct.ts > src/infra/db.ts',
+			'src/domain/long.ts > src/shared/short.ts > src/infra/pool.ts',
+			'src/domain/order.ts > src/shared/index.ts > src/infra/db.ts',
+		]);
+	});
+
+	it('the direct rule misses the barrel and the longer chains', async () => {
+		const violations = await projectFiles(project)
+			.inFolder('src/domain/**', { except: { withName: '*.mock.ts' } })
+			.shouldNot()
+			.dependOnFiles()
+			.inFolder('src/infra/**')
+			.check();
+
+		expect(violations).toHaveLength(1);
+	});
+
+	it('reports a selected file where the chain leaves the selection, not the files that use it', async () => {
+		// caller.ts reaches infra only through direct.ts, which is reported itself
+		const violations = await domainShouldNotReachInfra().check();
+
+		expect(chains(violations).some((chain) => chain.includes('caller.ts'))).toBe(
+			false
+		);
+	});
+
+	it('ends a chain at the first forbidden file', async () => {
+		// db.ts imports pool.ts, but direct.ts is reported for db.ts only
+		const violations = await domainShouldNotReachInfra().check();
+
+		expect(chains(violations)).not.toContain(
+			'src/domain/direct.ts > src/infra/db.ts > src/infra/pool.ts'
+		);
+	});
+
+	it('keeps the references behind each step of the chain', async () => {
+		const violations = await domainShouldNotReachInfra().check();
+		const order = violations[2] as ViolatingTransitiveDependency;
+
+		expect(order.source).toBe('src/domain/order.ts');
+		expect(order.target).toBe('src/infra/db.ts');
+		expect(
+			order.chain.map((edge) =>
+				edge.cumulatedEdges.map((e) => `${e.line}:${e.column} ${e.specifier}`)
+			)
+		).toEqual([['1:1 ../shared'], ['2:1 ../infra/db']]);
+	});
+
+	it('fails as an empty test when no file is selected or forbidden', async () => {
+		const noSubject = await projectFiles(project)
+			.inFolder('src/domian/**')
+			.shouldNot()
+			.transitivelyDependOnFiles()
+			.inFolder('src/infra/**')
+			.check();
+		const noTarget = await projectFiles(project)
+			.inFolder('src/domain/**')
+			.shouldNot()
+			.transitivelyDependOnFiles()
+			.inFolder('src/infar/**')
+			.check();
+
+		expect(noSubject).toHaveLength(1);
+		expect(noSubject[0]).toBeInstanceOf(EmptyTestViolation);
+		expect((noSubject[0] as EmptyTestViolation).selection).toBe('files');
+		expect(noTarget).toHaveLength(1);
+		expect(noTarget[0]).toBeInstanceOf(EmptyTestViolation);
+		expect((noTarget[0] as EmptyTestViolation).selection).toBe('dependencies');
+		expect(
+			await projectFiles(project)
+				.inFolder('src/domian/**')
+				.shouldNot()
+				.transitivelyDependOnFiles()
+				.inFolder('src/infra/**')
+				.check({ allowEmptyTests: true })
+		).toEqual([]);
+	});
+
+	it('passes when nothing reaches the forbidden files', async () => {
+		const violations = await projectFiles(project)
+			.inPath('src/domain/clean.ts')
+			.shouldNot()
+			.transitivelyDependOnFiles()
+			.inFolder('src/infra/**')
+			.check();
+
+		expect(violations).toEqual([]);
+	});
+
+	describe('failure output', () => {
+		const savedEnv = { ...process.env };
+
+		beforeEach(() => {
+			process.env.NO_COLOR = '1';
+			delete process.env.FORCE_COLOR;
+		});
+
+		afterAll(() => {
+			process.env = savedEnv;
+		});
+
+		const failureMessage = async (checkable: Checkable): Promise<string> => {
+			const violations = await checkable.check();
+			const rule = describeRule(checkable);
+			return ResultFactory.result(
+				false,
+				violations.map((violation) =>
+					ViolationFactory.from(violation, rule?.projectRoot)
+				),
+				rule
+			).message();
+		};
+
+		it('one violation per chain, one line per reference on it', async () => {
+			const rule = domainShouldNotReachInfra().because(
+				'the domain stays independent of the database'
+			);
+
+			const message = await failureMessage(rule);
+
+			expect(message).toContain(
+				[
+					'Architecture rule failed with 3 violations',
+					'',
+					"Rule:     files in folder 'src/domain/**' except '*.mock.ts' should not transitively depend on files in folder 'src/infra/**'",
+					'Because:  the domain stays independent of the database',
+					`Compiled: 'src/domain/**' = ${minimatch.makeRe('src/domain/**')}`,
+					`          '*.mock.ts' = ${minimatch.makeRe('*.mock.ts')}`,
+					`          'src/infra/**' = ${minimatch.makeRe('src/infra/**')}`,
+					'',
+					`1. ${P}src/domain/direct.ts:1:1 → ${P}src/infra/db.ts   import '../infra/db'`,
+					`2. ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
+					`   ${P}src/shared/short.ts:1:1 → ${P}src/infra/pool.ts   import '../infra/pool'`,
+					`3. ${P}src/domain/order.ts:1:1 → ${P}src/shared/index.ts   import '../shared'`,
+					`   ${P}src/shared/index.ts:2:1 → ${P}src/infra/db.ts   export from '../infra/db'`,
+					'',
+				].join('\n')
+			);
+		});
+	});
+});

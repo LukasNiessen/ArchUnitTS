@@ -282,6 +282,28 @@ it('business layer should not depend on presentation', async () => {
 
 A file depends on every module it references: `import ... from './x'` and `import './x'` (`import type` included), re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file (see [Extended dependencies](#extended-dependencies)). Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
+### Transitive Dependencies
+
+```typescript
+it('the domain should not reach the database, not even through other files', async () => {
+  const rule = projectFiles()
+    .inFolder('src/domain/**')
+    .shouldNot()
+    .transitivelyDependOnFiles()
+    .inFolder('src/infra/**');
+  await expect(rule).toPassAsync();
+});
+```
+
+`dependOnFiles()` checks the files that a file references itself. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. Each violation is the shortest chain from a selected file to a forbidden one, one line per reference:
+
+```
+1. src/domain/order.ts:1:1 → src/shared/index.ts   import '../shared'
+   src/shared/index.ts:2:1 → src/infra/db.ts   export from '../infra/db'
+```
+
+A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains.
+
 ### Naming Conventions
 
 ```typescript

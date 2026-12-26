@@ -12,6 +12,7 @@ import {
 	ViolatingNode,
 	ViolatingCycle,
 	ViolatingFileDependency,
+	ViolatingTransitiveDependency,
 	CustomFileViolation,
 } from '../../files/assertion';
 import { ViolatingEdge } from '../../slices/assertion';
@@ -57,6 +58,9 @@ export class ViolationFactory {
 		}
 		if (violation instanceof ViolatingCycle) {
 			return this.projectedEdges(violation.cycle, inProject);
+		}
+		if (violation instanceof ViolatingTransitiveDependency) {
+			return this.projectedEdges(violation.chain, inProject);
 		}
 		if (violation instanceof ViolatingEdge) {
 			const edge = violation.projectedEdge;

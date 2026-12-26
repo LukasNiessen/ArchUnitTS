@@ -20,6 +20,7 @@ import {
 	gatherCycleViolations,
 	gatherDependOnFileViolations,
 	gatherCustomFileViolations,
+	gatherTransitiveDependencyViolations,
 	CustomFileCondition,
 } from '../assertion';
 import { Violation } from '../../common/assertion';
@@ -105,6 +106,24 @@ export class NegatedMatchPatternFileConditionBuilder {
 
 	public dependOnFiles(): DependOnFileConditionBuilder {
 		return new DependOnFileConditionBuilder(this);
+	}
+
+	/**
+	 * Forbids depending on files directly or through other files, for example through
+	 * a barrel file: `domain/order.ts → shared/index.ts → infra/db.ts`. Each violation
+	 * shows the whole chain.
+	 *
+	 * @example
+	 * ```typescript
+	 * projectFiles()
+	 *   .inFolder('src/domain/**')
+	 *   .shouldNot()
+	 *   .transitivelyDependOnFiles()
+	 *   .inFolder('src/infra/**');
+	 * ```
+	 */
+	public transitivelyDependOnFiles(): TransitiveDependOnFileConditionBuilder {
+		return new TransitiveDependOnFileConditionBuilder(this);
 	}
 
 	public beInFolder(
@@ -208,9 +227,13 @@ export class PositiveMatchPatternFileConditionBuilder {
 	}
 }
 
+/** The builder after `should()` or `shouldNot()`. */
+export type MatchPatternFileConditionBuilder =
+	NegatedMatchPatternFileConditionBuilder | PositiveMatchPatternFileConditionBuilder;
+
 export class DependOnFileConditionBuilder {
 	constructor(
-		readonly matchPatternFileConditionBuilder: NegatedMatchPatternFileConditionBuilder
+		readonly matchPatternFileConditionBuilder: MatchPatternFileConditionBuilder
 	) {}
 
 	public withName(name: Pattern, options?: PatternOptions): DependOnFileCondition {
@@ -351,9 +374,130 @@ export class DependOnFileCondition extends ArchRule implements Checkable {
 	}
 }
 
-export class CycleFreeFileCondition extends ArchRule implements Checkable {
+export class TransitiveDependOnFileConditionBuilder {
 	constructor(
 		readonly matchPatternFileConditionBuilder: NegatedMatchPatternFileConditionBuilder
+	) {}
+
+	public withName(
+		name: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return new TransitiveDependOnFileCondition(this, [
+			RegexFactory.fileNameMatcher(name, options),
+		]);
+	}
+
+	public inFolder(
+		folder: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return new TransitiveDependOnFileCondition(this, [
+			RegexFactory.folderMatcher(folder, options),
+		]);
+	}
+
+	public inPath(
+		path: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return new TransitiveDependOnFileCondition(this, [
+			RegexFactory.pathMatcher(path, options),
+		]);
+	}
+}
+
+/**
+ * Selected files must not depend on the given files, directly or through other files.
+ * A violation is reported for each selected file and forbidden file it reaches, with
+ * the shortest chain between them. Chains end at the first forbidden file and do not
+ * go through other selected files, which are reported themselves.
+ */
+export class TransitiveDependOnFileCondition extends ArchRule implements Checkable {
+	constructor(
+		readonly transitiveDependOnFileConditionBuilder: TransitiveDependOnFileConditionBuilder,
+		readonly dependencyFilters: Filter[]
+	) {
+		super();
+	}
+
+	public inPath(
+		pattern: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return this.keepReason(
+			new TransitiveDependOnFileCondition(
+				this.transitiveDependOnFileConditionBuilder,
+				[...this.dependencyFilters, RegexFactory.pathMatcher(pattern, options)]
+			)
+		);
+	}
+
+	public withName(
+		name: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return this.keepReason(
+			new TransitiveDependOnFileCondition(
+				this.transitiveDependOnFileConditionBuilder,
+				[...this.dependencyFilters, RegexFactory.fileNameMatcher(name, options)]
+			)
+		);
+	}
+
+	public inFolder(
+		folder: Pattern,
+		options?: PatternOptions
+	): TransitiveDependOnFileCondition {
+		return this.keepReason(
+			new TransitiveDependOnFileCondition(
+				this.transitiveDependOnFileConditionBuilder,
+				[...this.dependencyFilters, RegexFactory.folderMatcher(folder, options)]
+			)
+		);
+	}
+
+	private get filesShouldCondition(): FilesShouldCondition {
+		return this.transitiveDependOnFileConditionBuilder
+			.matchPatternFileConditionBuilder.filesShouldCondition;
+	}
+
+	protected describeRule(): string {
+		return `${describeSelection('files', this.filesShouldCondition.filters)} should not transitively depend on ${describeSelection('files', this.dependencyFilters)}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs([
+			...this.filesShouldCondition.filters,
+			...this.dependencyFilters,
+		]);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(this.filesShouldCondition.fileCondition.tsConfigFilePath);
+	}
+
+	public async check(options?: CheckOptions): Promise<Violation[]> {
+		const ruleName = 'Transitive dependency check';
+		sharedLogger.startCheck(ruleName, options?.logging);
+		const graph = await extractGraph(
+			this.filesShouldCondition.fileCondition.tsConfigFilePath,
+			options
+		);
+		const violations = gatherTransitiveDependencyViolations(
+			graph,
+			this.filesShouldCondition.filters,
+			this.dependencyFilters,
+			options?.allowEmptyTests || false
+		);
+		sharedLogger.endCheck(ruleName, violations.length, options?.logging);
+		return violations;
+	}
+}
+
+export class CycleFreeFileCondition extends ArchRule implements Checkable {
+	constructor(
+		readonly matchPatternFileConditionBuilder: MatchPatternFileConditionBuilder
 	) {
 		super();
 	}
@@ -435,7 +579,7 @@ export class CycleFreeFileCondition extends ArchRule implements Checkable {
 
 export class MatchPatternFileCondition extends ArchRule implements Checkable {
 	constructor(
-		readonly matchPatternFileConditionBuilder: NegatedMatchPatternFileConditionBuilder,
+		readonly matchPatternFileConditionBuilder: MatchPatternFileConditionBuilder,
 		readonly filter: Filter
 	) {
 		super();
