@@ -1520,6 +1520,10 @@ ArchUnitTS works with Jest, Jasmine, Vitest, Mocha, and any other testing framew
 
 Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects too. You'll get the most benefit with TypeScript due to better static analysis capabilities.
 
+**Q: Does ArchUnitTS see dependencies between the packages of a monorepo?**
+
+Yes, for npm, pnpm and yarn workspaces whose packages are part of the tsconfig you check. An import by package name, such as `import { db } from '@acme/db'`, resolves to that package's files, even though the package manager links it through `node_modules`. These files belong to the project like any other, so dependency, cycle and slice rules see the import, for example `projectSlices().definedBy('packages/(**)/')`. Up to ArchUnitTS 2.6, such imports counted as external, and cycle and slice rules ignored them.
+
 **Q: How do I handle false positives in architecture rules?**
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.

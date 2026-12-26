@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
-import { normalizeWindowsPaths } from '../util/path-utils';
+import { isInNodeModules, normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
 import { collectModuleReferences } from './module-references';
 import { CheckOptions, sharedLogger } from '..';
@@ -467,7 +467,12 @@ const extractGraphUncached = async (
 					const edge: Edge = {
 						source: normalizeWindowsPaths(normalizedSourceFileName),
 						target: normalizeWindowsPaths(normalizedTargetFileName),
-						external: isExternalLibraryImport ?? false,
+						// TypeScript marks every module it finds through node_modules as an
+						// external library, workspace packages that are only linked there
+						// included. Their files are part of the project, like any other.
+						external:
+							(isExternalLibraryImport ?? false) &&
+							isInNodeModules(resolvedFileName),
 						importKinds: reference.importKinds,
 						specifier: reference.specifier,
 						line: reference.line,
