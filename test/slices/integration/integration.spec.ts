@@ -3,6 +3,7 @@ import path from 'path';
 import { parse } from 'plantuml-parser';
 import { extractGraph, extractNxGraph, Graph, projectEdges } from '../../../src/common';
 import {
+	ViolatingEdge,
 	gatherPositiveViolations,
 	nxProjectSlices,
 	projectSlices,
@@ -191,6 +192,79 @@ describe('Integration test', () => {
 
 		const parsedExpected = parse(expectedDiagram);
 		expect(parsedActual).toEqual(parsedExpected);
+	});
+
+	describe('slice names', () => {
+		const kebabSample = path.join(
+			__dirname,
+			'samples',
+			'kebabsample',
+			'tsconfig.json'
+		);
+
+		it('a slice is named after its whole folder name, dashes included', async () => {
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.shouldNot()
+				.containDependency('user-profile', 'order-history')
+				.check();
+
+			expect(violations).toHaveLength(1);
+			expect(violations[0]).toMatchObject({
+				rule: { source: 'user-profile', target: 'order-history' },
+				projectedEdge: {
+					sourceLabel: 'user-profile',
+					targetLabel: 'order-history',
+					cumulatedEdges: [
+						expect.objectContaining({
+							source: 'src/features/user-profile/profile-view.ts',
+							target: 'src/features/order-history/history.ts',
+						}),
+					],
+				},
+			});
+		});
+
+		it('a diagram of independent features fails on a dependency between kebab-case folders', async () => {
+			const diagram = `
+@startuml
+  component [user-profile]
+  component [order-history]
+  component [catalog]
+@enduml`;
+
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.should()
+				.adhereToDiagram(diagram)
+				.check();
+
+			expect(violations).toHaveLength(1);
+			expect(violations[0]).toMatchObject({
+				rule: null,
+				projectedEdge: {
+					sourceLabel: 'user-profile',
+					targetLabel: 'order-history',
+				},
+			});
+		});
+
+		it('Next.js route folders and dotted folders are slices too', async () => {
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/routes/(**)/')
+				.shouldNot()
+				.containDependency('[slug]', '(shop)')
+				.containDependency('api.v2', '[slug]')
+				.check();
+
+			expect(
+				violations.map((violation) => {
+					const { sourceLabel, targetLabel } = (violation as ViolatingEdge)
+						.projectedEdge;
+					return `${sourceLabel} -> ${targetLabel}`;
+				})
+			).toEqual(['[slug] -> (shop)', 'api.v2 -> [slug]']);
+		});
 	});
 
 	it('finds not adherent parts in nx projects', async () => {

@@ -411,6 +411,8 @@ it('should not contain forbidden dependencies', async () => {
 });
 ```
 
+`definedBy('src/(**)/')` puts each file into the slice named after the folder directly below `src` that contains it: `src/user-profile/views/page.ts` is in the slice `user-profile`. Slice names are folder names as they are, with dashes, dots, brackets and parentheses (`order-history`, `v1.2`, `[slug]`, `(shop)`). Without the trailing `/`, a file directly in `src` is a slice too, named up to its first dot. The folders around `(**)` are written as they are, not as a glob, so `src/**/(**)` is an error.
+
 ### Dependency Graph Reports
 
 Generate dependency graph reports in multiple formats and narrow them to the part of the codebase you want to inspect.
@@ -1168,7 +1170,7 @@ package "Data Layer" {
 [ViewModels] --> [Domain Models]
 @enduml`;
 
-  const rule = projectSlices().definedBy('src/**/(**)').should().adhereToDiagram(diagram);
+  const rule = projectSlices().definedBy('src/(**)/').should().adhereToDiagram(diagram);
 
   await expect(rule).toPassAsync();
 });

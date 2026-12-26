@@ -228,7 +228,7 @@ describe('failure output', () => {
 				'Architecture rule failed with 1 violation',
 				'',
 				"Rule:     slices defined by 'src/(**)/' should not contain a dependency from 'ui' to 'db'",
-				String.raw`Compiled: 'src/(**)/' = /^src\/([\w]+)\/.*$/`,
+				String.raw`Compiled: 'src/(**)/' = /^src\/([^/]+)\/.*$/`,
 				'',
 				'1. ui → db',
 				`   ${P}src/ui/orders.ts:1:1 → ${P}src/db/db.ts   import '../db/db'`,

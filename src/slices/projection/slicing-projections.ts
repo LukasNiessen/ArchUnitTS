@@ -12,8 +12,12 @@ export const sliceByPattern = (pattern: string): MapFunction => {
 };
 
 /**
- * Compiles a slice pattern such as `src/(**)/` to the regular expression whose first
- * group is the slice name.
+ * Compiles a slice pattern such as `src/(**)/` to the regular expression that finds the
+ * slice of a file. The slice is the folder at the place of `(**)`, named as it is
+ * (`user-profile`, `v1.2`, `[slug]`, `(group)`). When nothing follows `(**)`, a file
+ * at that place is a slice too, named up to its first dot (`src/main.ts` is `main`).
+ * The slice name is in the first group of the expression, or in the second one for a
+ * file.
  */
 export const slicePatternToRegExp = (pattern: string): RegExp => {
 	const index = pattern.indexOf('(**)');
@@ -24,9 +28,8 @@ export const slicePatternToRegExp = (pattern: string): RegExp => {
 		);
 	}
 
-	const prefix = escapeForRegexp(pattern.substring(0, index));
+	const unescapedPrefix = pattern.substring(0, index);
 	const unescapedSuffix = pattern.substring(index + 4);
-	// WATCH-IMP: I replcae substr with substring for both above lines
 
 	if (unescapedSuffix.indexOf('(**)') !== -1) {
 		throw new Error(
@@ -34,8 +37,18 @@ export const slicePatternToRegExp = (pattern: string): RegExp => {
 		);
 	}
 
+	if ((unescapedPrefix + unescapedSuffix).includes('*')) {
+		throw new Error(
+			`Slice pattern '${pattern}' has a '*' outside of '(**)'. Slice patterns are not globs: write the folders before and after '(**)' as they are, for example 'src/(**)/' or 'src/features/(**)/'.`
+		);
+	}
+
+	const prefix = escapeForRegexp(unescapedPrefix);
 	const suffix = escapeForRegexp(unescapedSuffix);
-	const regexp = `^${prefix}([\\w]+)${suffix}.*$`;
+	const regexp =
+		suffix.length > 0
+			? `^${prefix}([^/]+)${suffix}.*$`
+			: `^${prefix}(?:([^/]+)\\/.*|([^/.]+)[^/]*)$`;
 
 	return new RegExp(regexp);
 };
@@ -82,8 +95,8 @@ const stripSlice = (
 		return undefined;
 	}
 
-	// Return the first capture group if it exists
-	return strippedFileName[1];
+	// A folder is in the first group, a file in the second one
+	return strippedFileName[1] ?? strippedFileName[2];
 };
 
 export const sliceByFileSuffix = (labeling: Map<string, string>): MapFunction => {
