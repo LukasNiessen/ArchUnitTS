@@ -20,10 +20,15 @@ import {
 	gatherCycleViolations,
 	gatherDependOnFileViolations,
 	gatherCustomFileViolations,
+	gatherExternalModuleViolations,
 	gatherTransitiveDependencyViolations,
 	CustomFileCondition,
+	ExternalModuleSelection,
 } from '../assertion';
 import { Violation } from '../../common/assertion';
+import { UserError } from '../../common/error/errors';
+import { externalModulesOf } from '../../common/extraction/external-modules';
+import { writtenPattern } from '../../common/regex-factory';
 import { Filter, Pattern, PatternOptions, RegexFactory } from '../../common';
 
 // Re-export types for external use
@@ -126,6 +131,23 @@ export class NegatedMatchPatternFileConditionBuilder {
 		return new TransitiveDependOnFileConditionBuilder(this);
 	}
 
+	/**
+	 * Forbids using npm packages, workspace packages or Node.js built-ins: those that
+	 * match a pattern, or those that the file's package.json lists only as
+	 * devDependencies or does not list at all.
+	 *
+	 * @example
+	 * ```typescript
+	 * projectFiles().inFolder('src/ui/**').shouldNot().dependOnExternalModules().matching('kysely');
+	 * projectFiles().inFolder('src/domain/**').shouldNot().dependOnExternalModules().matching('node:*');
+	 * projectFiles().inFolder('src/**').shouldNot().dependOnExternalModules().thatAreDevDependencies();
+	 * projectFiles().inFolder('src/**').shouldNot().dependOnExternalModules().thatAreUndeclared();
+	 * ```
+	 */
+	public dependOnExternalModules(): NegatedExternalModuleConditionBuilder {
+		return new NegatedExternalModuleConditionBuilder(this);
+	}
+
 	public beInFolder(
 		folder: Pattern,
 		options?: PatternOptions
@@ -181,6 +203,23 @@ export class PositiveMatchPatternFileConditionBuilder {
 
 	public dependOnFiles(): DependOnFileConditionBuilder {
 		return new DependOnFileConditionBuilder(this);
+	}
+
+	/**
+	 * Allows only the npm packages, workspace packages and Node.js built-ins that match
+	 * one of the patterns given to `matching()`. Every other one is a violation.
+	 *
+	 * @example
+	 * ```typescript
+	 * projectFiles()
+	 *   .inFolder('src/domain/**')
+	 *   .should()
+	 *   .dependOnExternalModules()
+	 *   .matching('zod', 'date-fns');
+	 * ```
+	 */
+	public dependOnExternalModules(): ExternalModuleConditionBuilder {
+		return new ExternalModuleConditionBuilder(this);
 	}
 
 	public beInFolder(
@@ -494,6 +533,187 @@ export class TransitiveDependOnFileCondition extends ArchRule implements Checkab
 		return violations;
 	}
 }
+
+export class ExternalModuleConditionBuilder {
+	constructor(
+		readonly matchPatternFileConditionBuilder: MatchPatternFileConditionBuilder
+	) {}
+
+	/**
+	 * The npm packages, workspace packages or Node.js built-ins the rule is about; a
+	 * module is one of them when it matches any of the patterns.
+	 *
+	 * A string is a glob matched against the package name (`'kysely'`, `'@nestjs/*'`)
+	 * and against the import as written (`'lodash/fp'`, `'rxjs/internal/**'`). Built-ins
+	 * are matched with and without `node:`, so `'node:*'` matches every built-in, and
+	 * `'fs'` matches `import 'node:fs'` too.
+	 *
+	 * @param patterns at least one glob or regular expression
+	 */
+	public matching(...patterns: Pattern[]): DependOnExternalModuleCondition {
+		return new DependOnExternalModuleCondition(this, modulePatterns(patterns));
+	}
+}
+
+export class NegatedExternalModuleConditionBuilder extends ExternalModuleConditionBuilder {
+	/**
+	 * Forbids packages that the package.json closest to the file lists only as
+	 * `devDependencies`. Imports of types only are fine, as TypeScript removes them:
+	 * `import type`, and `import { type A }` unless `verbatimModuleSyntax` keeps it.
+	 */
+	public thatAreDevDependencies(): PackageJsonDependencyCondition {
+		return new PackageJsonDependencyCondition(this, 'devDependencies');
+	}
+
+	/**
+	 * Forbids packages that the package.json closest to the file does not list in
+	 * `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` or
+	 * `bundleDependencies`. Such a package may be installed today as a dependency of
+	 * another one, and missing tomorrow. The package itself, Node.js built-ins, and
+	 * type-only imports of packages whose `@types` package is listed are fine.
+	 */
+	public thatAreUndeclared(): PackageJsonDependencyCondition {
+		return new PackageJsonDependencyCondition(this, 'undeclared');
+	}
+}
+
+const modulePatterns = (patterns: Pattern[]): Filter[] => {
+	if (patterns.length === 0) {
+		throw new UserError(
+			"matching() needs at least one pattern, for example matching('kysely') or matching('node:*')."
+		);
+	}
+	return patterns.map((pattern) => RegexFactory.pathMatcher(pattern));
+};
+
+/**
+ * Selected files must not use the external modules that match one of the patterns
+ * (`shouldNot()`), or may use only those (`should()`).
+ */
+export class DependOnExternalModuleCondition extends ArchRule implements Checkable {
+	constructor(
+		readonly externalModuleConditionBuilder: ExternalModuleConditionBuilder,
+		readonly modulePatterns: Filter[]
+	) {
+		super();
+	}
+
+	/**
+	 * More patterns: a module is selected when it matches any pattern.
+	 */
+	public matching(...patterns: Pattern[]): DependOnExternalModuleCondition {
+		return this.keepReason(
+			new DependOnExternalModuleCondition(this.externalModuleConditionBuilder, [
+				...this.modulePatterns,
+				...modulePatterns(patterns),
+			])
+		);
+	}
+
+	protected describeRule(): string {
+		const builder =
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder;
+		const modules = this.modulePatterns
+			.map((pattern) => writtenPattern(pattern))
+			.join(' or ');
+		const verb = builder.isNegated ? 'should not depend on' : 'should only depend on';
+		return `${describeSelection('files', builder.filesShouldCondition.filters)} ${verb} external modules matching ${modules}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs([
+			...this.externalModuleConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.filters,
+			...this.modulePatterns,
+		]);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.fileCondition.tsConfigFilePath
+		);
+	}
+
+	public async check(options?: CheckOptions): Promise<Violation[]> {
+		return checkExternalModules(
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder,
+			{ kind: 'matching', patterns: this.modulePatterns },
+			options
+		);
+	}
+}
+
+/**
+ * Selected files must not use packages that their package.json lists only as
+ * devDependencies, or does not list at all.
+ */
+export class PackageJsonDependencyCondition extends ArchRule implements Checkable {
+	constructor(
+		readonly externalModuleConditionBuilder: NegatedExternalModuleConditionBuilder,
+		readonly kind: 'devDependencies' | 'undeclared'
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		const builder =
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder;
+		const modules =
+			this.kind === 'devDependencies'
+				? 'packages that their package.json lists only as devDependencies'
+				: 'packages that their package.json does not list';
+		return `${describeSelection('files', builder.filesShouldCondition.filters)} should not depend on ${modules}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.filters
+		);
+	}
+
+	protected projectRoot(): string | undefined {
+		return projectRootOf(
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder
+				.filesShouldCondition.fileCondition.tsConfigFilePath
+		);
+	}
+
+	public async check(options?: CheckOptions): Promise<Violation[]> {
+		return checkExternalModules(
+			this.externalModuleConditionBuilder.matchPatternFileConditionBuilder,
+			{ kind: this.kind },
+			options
+		);
+	}
+}
+
+const checkExternalModules = async (
+	builder: MatchPatternFileConditionBuilder,
+	selection: ExternalModuleSelection,
+	options?: CheckOptions
+): Promise<Violation[]> => {
+	const ruleName = `External module check (${selection.kind})`;
+	sharedLogger.startCheck(ruleName, options?.logging);
+	const graph = await extractGraph(
+		builder.filesShouldCondition.fileCondition.tsConfigFilePath,
+		options
+	);
+	const files = [
+		...new Set(graph.flatMap((edge) => (edge.external ? [] : [edge.source]))),
+	];
+	const violations = gatherExternalModuleViolations(
+		files,
+		externalModulesOf(graph),
+		builder.filesShouldCondition.filters,
+		selection,
+		builder.isNegated,
+		options?.allowEmptyTests || false
+	);
+	sharedLogger.endCheck(ruleName, violations.length, options?.logging);
+	return violations;
+};
 
 export class CycleFreeFileCondition extends ArchRule implements Checkable {
 	constructor(

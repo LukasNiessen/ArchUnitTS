@@ -3,6 +3,7 @@ import {
 	Violation,
 	EmptyTestViolation,
 	describeEmptySelection,
+	selectsEachPatternOnItsOwn,
 	writtenEmptySelection,
 } from '../../common/assertion';
 import { Edge } from '../../common/extraction/graph';
@@ -13,8 +14,10 @@ import {
 	ViolatingCycle,
 	ViolatingFileDependency,
 	ViolatingTransitiveDependency,
+	ViolatingExternalModuleDependency,
 	CustomFileViolation,
 } from '../../files/assertion';
+import { ExternalModuleReference } from '../../common/extraction/external-modules';
 import { ViolatingEdge } from '../../slices/assertion';
 import { MetricViolation } from '../../metrics/assertion';
 import { FileCountViolation } from '../../metrics/fluentapi/metrics/count-metrics';
@@ -61,6 +64,9 @@ export class ViolationFactory {
 		}
 		if (violation instanceof ViolatingTransitiveDependency) {
 			return this.projectedEdges(violation.chain, inProject);
+		}
+		if (violation instanceof ViolatingExternalModuleDependency) {
+			return this.externalModule(violation.reference, inProject);
 		}
 		if (violation instanceof ViolatingEdge) {
 			const edge = violation.projectedEdge;
@@ -113,10 +119,9 @@ export class ViolationFactory {
 
 	private static emptyTest(violation: EmptyTestViolation): string {
 		const { singular, plural, role } = describeEmptySelection(violation.selection);
-		const checked =
-			violation.selection === 'slices'
-				? `the rule checks nothing for ${violation.filters.length === 1 ? 'it' : 'them'}`
-				: 'it checks nothing';
+		const checked = selectsEachPatternOnItsOwn(violation.selection)
+			? `the rule checks nothing for ${violation.filters.length === 1 ? 'it' : 'them'}`
+			: 'it checks nothing';
 		const first =
 			violation.filters.length > 0
 				? `Empty test: no ${singular} matches ${writtenEmptySelection(violation.filters, violation.selection)} (${role}), so ${checked}.`
@@ -163,6 +168,18 @@ export class ViolationFactory {
 				? `   ${ColorUtils.dim(referenceAsWritten(edge.specifier, edge.importKinds ?? []))}`
 				: '';
 		return `${source} ${ColorUtils.gray('→')} ${ColorUtils.blue(inProject(edge.target))}${reference}`;
+	}
+
+	/**
+	 * Where a file uses an external module: the module by name, not the file it
+	 * resolves to, e.g. `src/ui/orders.ts:3:1 → kysely   import 'kysely'`.
+	 */
+	private static externalModule(
+		reference: ExternalModuleReference,
+		inProject: (file: string) => string
+	): string {
+		const source = `${ColorUtils.blue(inProject(reference.source))}${ColorUtils.gray(`:${reference.line}:${reference.column}`)}`;
+		return `${source} ${ColorUtils.gray('→')} ${ColorUtils.blue(reference.module)}   ${ColorUtils.dim(referenceAsWritten(reference.specifier, reference.importKinds))}`;
 	}
 
 	private static measured(filePath: string, measurement: string): string {

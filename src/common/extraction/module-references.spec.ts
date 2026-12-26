@@ -121,6 +121,30 @@ describe('collectModuleReferences', () => {
 		]);
 	});
 
+	it('marks imports and re-exports whose names are all types', () => {
+		const references = collect(
+			[
+				"import { type A, type B } from 'all-types';",
+				"import { type A as C, d } from 'some-types';",
+				"import E, { type F } from 'default-value';",
+				"import {} from 'no-names';",
+				"import type { G } from 'type-only';",
+				"export { type H } from 'all-types-again';",
+				"export { type I, j } from 'some-types-again';",
+			].join('\n')
+		);
+
+		expect(references.map((r) => [r.specifier, r.typeOnlyNames ?? false])).toEqual([
+			['all-types', true],
+			['some-types', false],
+			['default-value', false],
+			['no-names', false],
+			['type-only', false],
+			['all-types-again', true],
+			['some-types-again', false],
+		]);
+	});
+
 	it('skips specifiers that are not string literals', () => {
 		const references = collect(
 			[
