@@ -413,6 +413,8 @@ it('should not contain forbidden dependencies', async () => {
 
 `definedBy('src/(**)/')` puts each file into the slice named after the folder directly below `src` that contains it: `src/user-profile/views/page.ts` is in the slice `user-profile`. Slice names are folder names as they are, with dashes, dots, brackets and parentheses (`order-history`, `v1.2`, `[slug]`, `(shop)`). Without the trailing `/`, a file directly in `src` is a slice too, named up to its first dot. The folders around `(**)` are written as they are, not as a glob, so `src/**/(**)` is an error.
 
+Slice rules fail as an _empty test_ when they check nothing: when the slice pattern puts no file into a slice, and when `containDependency()` names a slice that no file is in. The message lists the slices there are, so a typo is quick to fix. A diagram may name components that have no files yet, as every dependency between slices has to be in the diagram anyway; with `ignoringUnknownNodes()`, the components also select the slices to check, so each of them has to be a slice. The same holds for project names in `nxProjectSlices()` rules.
+
 ### Dependency Graph Reports
 
 Generate dependency graph reports in multiple formats and narrow them to the part of the codebase you want to inspect.
@@ -1596,4 +1598,4 @@ This project is under the **MIT** license.
 
 ### Special Note on Cycle-Free Checks
 
-Empty checks are particularly nuanced for cycle-free assertions. Consider this scenario: folder A contains one file that only depends on folder B. When testing `.inFolder("A").should().haveNoCycles()`, we want to check for cycles _within_ folder A only. However, if we report an empty test error, users might be confused since folder A does contain a file. Therefore, cycle-free checks use a more permissive approach and check the unfiltered file set for emptiness, rather than the filtered set that's actually analyzed for cycles.
+A cycle rule is an empty test when no file matches its patterns. A file counts even when none of its dependencies stays inside the selection: folder A contains one file that only depends on folder B, so `.inFolder('A/**').should().haveNoCycles()` finds no cycle in A and passes. A typo such as `.inFolder('AA/**')` fails. Up to ArchUnitTS 2.6, cycle rules failed as empty tests only when the project had no files at all, so a typo in the folder passed.

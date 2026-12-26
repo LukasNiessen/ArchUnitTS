@@ -176,6 +176,25 @@ describe('failure output', () => {
 		);
 	});
 
+	it('empty test of a cycle rule: no file is in the folder', async () => {
+		const rule = projectFiles(project)
+			.inFolder('src/cyclee/**')
+			.should()
+			.haveNoCycles();
+
+		expect(await failureMessage(rule)).toBe(
+			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/cyclee/**' should have no cycles",
+				`Compiled: ${compiled('src/cyclee/**')}`,
+				'',
+				"1. Empty test: no file matches 'src/cyclee/**' (the files this rule checks), so it checks nothing.",
+				EMPTY_TEST_ADVICE('files'),
+			].join('\n')
+		);
+	});
+
 	it('file names: the plain path of each file', async () => {
 		const rule = projectFiles(project)
 			.inFolder('src/services/**')
@@ -235,6 +254,41 @@ describe('failure output', () => {
 				`   ${P}src/ui/orders.ts:4:29 → ${P}src/db/users.ts   import('../db/users')`,
 				'',
 				NOTE,
+			].join('\n')
+		);
+	});
+
+	it('empty test of a slice rule: a slice pattern that puts no file into a slice', async () => {
+		const rule = projectSlices(project)
+			.definedBy('srcc/(**)/')
+			.shouldNot()
+			.containDependency('ui', 'db');
+
+		expect(await failureMessage(rule)).toContain(
+			[
+				'',
+				"1. Empty test: no file matches 'srcc/(**)/' (the files this rule checks), so it checks nothing.",
+				EMPTY_TEST_ADVICE('files'),
+			].join('\n')
+		);
+	});
+
+	it('empty test of a slice rule: a slice name that no file is in, and the slices there are', async () => {
+		const rule = projectSlices(project)
+			.definedBy('src/(**)/')
+			.shouldNot()
+			.containDependency('ui', 'dbb');
+
+		expect(await failureMessage(rule)).toBe(
+			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     slices defined by 'src/(**)/' should not contain a dependency from 'ui' to 'dbb'",
+				String.raw`Compiled: 'src/(**)/' = /^src\/([^/]+)\/.*$/`,
+				'',
+				"1. Empty test: no slice matches 'dbb' (the slices this rule names), so the rule checks nothing for it.",
+				"   The slices are 'cycle', 'db', 'domain', 'services', 'ui'.",
+				EMPTY_TEST_ADVICE('slices'),
 			].join('\n')
 		);
 	});
@@ -411,6 +465,24 @@ describe('failure output', () => {
 				"Rule:     files in folder 'src/nope' should have Abstractness above 0.5",
 				'',
 				"1. Empty test: no file with a class or interface matches 'src/nope' (the files this rule checks), so it checks nothing.",
+				EMPTY_TEST_ADVICE('files with classes or interfaces'),
+			].join('\n')
+		);
+	});
+
+	it('empty test of a distance rule: no file is in the folder', async () => {
+		const rule = metrics(project)
+			.distance()
+			.inFolder('src/domainn')
+			.notInZoneOfPain();
+
+		expect(await failureMessage(rule)).toBe(
+			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/domainn' should not be in the zone of pain",
+				'',
+				"1. Empty test: no file with a class or interface matches 'src/domainn' (the files this rule checks), so it checks nothing.",
 				EMPTY_TEST_ADVICE('files with classes or interfaces'),
 			].join('\n')
 		);

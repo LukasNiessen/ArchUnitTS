@@ -1,7 +1,7 @@
 import { Violation } from './violation';
 import { ProjectedEdge } from '../projection/project-edges';
 import { Filter } from '../type';
-import { writtenPatterns } from '../regex-factory';
+import { writtenPattern, writtenPatterns } from '../regex-factory';
 
 /**
  * What the patterns of an empty test were meant to select:
@@ -11,9 +11,15 @@ import { writtenPatterns } from '../regex-factory';
  * - `filesWithTypes`: the files the rule checks, which only counts files that declare a
  *   class or an interface
  * - `dependencies`: the files the checked files' dependencies point to
+ * - `slices`: the slices a slice rule names, in `containDependency()` or a diagram
  */
 export type EmptyTestSelection =
-	'files' | 'classes' | 'filesWithClasses' | 'filesWithTypes' | 'dependencies';
+	| 'files'
+	| 'classes'
+	| 'filesWithClasses'
+	| 'filesWithTypes'
+	| 'dependencies'
+	| 'slices';
 
 /**
  * The noun and the role of an empty selection, for messages.
@@ -46,6 +52,12 @@ export const describeEmptySelection = (
 				plural: 'files',
 				role: 'the dependencies this rule targets',
 			};
+		case 'slices':
+			return {
+				singular: 'slice',
+				plural: 'slices',
+				role: 'the slices this rule names',
+			};
 		default:
 			return {
 				singular: 'file',
@@ -54,6 +66,19 @@ export const describeEmptySelection = (
 			};
 	}
 };
+
+/**
+ * The patterns of an empty test as written. A file or class has to match all of them
+ * (`'src/**' and '*.ts'`), while each slice name names a slice of its own
+ * (`'aa' or 'bb'`).
+ */
+export const writtenEmptySelection = (
+	filters: readonly (Filter | string)[],
+	selection: EmptyTestSelection
+): string =>
+	selection === 'slices'
+		? filters.map((filter) => writtenPattern(filter)).join(' or ')
+		: writtenPatterns(filters);
 
 /**
  * EmptyTestViolation represents a violation when no files are found that match the preconditions
@@ -66,22 +91,35 @@ export class EmptyTestViolation implements Violation {
 	public dependency?: ProjectedEdge;
 	/** What the empty patterns were meant to select. */
 	public selection: EmptyTestSelection;
+	/**
+	 * What there is to select instead, e.g. the slices of the project when a rule names
+	 * a slice that does not exist. Shown with the violation, so a typo is easy to spot.
+	 */
+	public available?: string[];
 
 	constructor(
 		filters: (Filter | string)[],
 		customMessage?: string,
 		isNegated = false,
-		selection: EmptyTestSelection = 'files'
+		selection: EmptyTestSelection = 'files',
+		available?: string[]
 	) {
 		this.filters = filters;
 		this.selection = selection;
 		this.isNegated = isNegated;
+		if (available !== undefined) {
+			this.available = available;
+		}
 
 		const { singular, plural, role } = describeEmptySelection(selection);
+		const checked =
+			selection === 'slices'
+				? `checks nothing for ${filters.length === 1 ? 'it' : 'them'}`
+				: 'checks nothing';
 		this.message =
 			customMessage ||
 			(filters.length > 0
-				? `No ${singular} matches ${writtenPatterns(filters)} (${role}), so this rule checks nothing`
+				? `No ${singular} matches ${writtenEmptySelection(filters, selection)} (${role}), so this rule ${checked}`
 				: `This rule found no ${plural} to check, so it checks nothing`);
 	}
 }

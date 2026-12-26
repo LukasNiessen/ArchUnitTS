@@ -1,7 +1,9 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { parse } from 'plantuml-parser';
 import { extractGraph, extractNxGraph, Graph, projectEdges } from '../../../src/common';
+import { EmptyTestViolation } from '../../../src/common/assertion';
 import {
 	ViolatingEdge,
 	gatherPositiveViolations,
@@ -264,6 +266,244 @@ describe('Integration test', () => {
 					return `${sourceLabel} -> ${targetLabel}`;
 				})
 			).toEqual(['[slug] -> (shop)', 'api.v2 -> [slug]']);
+		});
+	});
+
+	describe('empty tests', () => {
+		const kebabSample = path.join(
+			__dirname,
+			'samples',
+			'kebabsample',
+			'tsconfig.json'
+		);
+		const features = ['catalog', 'order-history', 'user-profile'];
+
+		it('a slice pattern that puts no file into a slice fails', async () => {
+			const negative = await projectSlices(kebabSample)
+				.definedBy('srcc/(**)/')
+				.shouldNot()
+				.containDependency('user-profile', 'order-history')
+				.check();
+			const positive = await projectSlices(kebabSample)
+				.definedBy('srcc/(**)/')
+				.should()
+				.adhereToDiagram('@startuml\ncomponent [user-profile]\n@enduml')
+				.check();
+
+			for (const violations of [negative, positive]) {
+				expect(violations).toEqual([new EmptyTestViolation(['srcc/(**)/'])]);
+			}
+		});
+
+		it('a slice name that no file is in fails and lists the slices', async () => {
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.shouldNot()
+				.containDependency('user-profile', 'order-histroy')
+				.check();
+
+			expect(violations).toEqual([
+				new EmptyTestViolation(
+					['order-histroy'],
+					undefined,
+					false,
+					'slices',
+					features
+				),
+			]);
+			expect((violations[0] as EmptyTestViolation).message).toBe(
+				"No slice matches 'order-histroy' (the slices this rule names), so this rule checks nothing for it"
+			);
+		});
+
+		it('unknown slice names are reported together with the violations of the known ones', async () => {
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.shouldNot()
+				.containDependency('user-profile', 'order-history')
+				.containDependency('aa', 'bb')
+				.check();
+
+			expect(violations).toHaveLength(2);
+			expect(violations[0]).toEqual(
+				new EmptyTestViolation(['aa', 'bb'], undefined, false, 'slices', features)
+			);
+			expect(violations[1]).toBeInstanceOf(ViolatingEdge);
+		});
+
+		it('a slice counts even when all its dependencies stay inside it', async () => {
+			// catalog/index.ts only re-exports catalog/catalog-item.ts
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.shouldNot()
+				.containDependency('catalog', 'user-profile')
+				.check();
+
+			expect(violations).toEqual([]);
+		});
+
+		it('ignoring unknown nodes, a diagram component that no file is in fails', async () => {
+			const diagram = `
+@startuml
+  component [user-profile]
+  component [order-histroy]
+  [user-profile] --> [order-histroy]
+@enduml`;
+
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.should()
+				.ignoringUnknownNodes()
+				.adhereToDiagram(diagram)
+				.check();
+
+			expect(violations).toEqual([
+				new EmptyTestViolation(
+					['order-histroy'],
+					undefined,
+					false,
+					'slices',
+					features
+				),
+			]);
+		});
+
+		it('without ignoring unknown nodes, a diagram component without files is allowed', async () => {
+			// Every dependency between slices has to be in the diagram anyway, so a
+			// component that is still to be built hides nothing
+			const diagram = `
+@startuml
+  component [user-profile]
+  component [order-history]
+  component [catalog]
+  component [payments]
+  [user-profile] --> [order-history]
+  [order-history] --> [payments]
+@enduml`;
+
+			const violations = await projectSlices(kebabSample)
+				.definedBy('src/features/(**)/')
+				.should()
+				.adhereToDiagram(diagram)
+				.check();
+
+			expect(violations).toEqual([]);
+		});
+
+		it('allowEmptyTests turns the check off', async () => {
+			const options = { allowEmptyTests: true };
+
+			expect(
+				await projectSlices(kebabSample)
+					.definedBy('srcc/(**)/')
+					.shouldNot()
+					.containDependency('aa', 'bb')
+					.check(options)
+			).toEqual([]);
+			expect(
+				await projectSlices(kebabSample)
+					.definedBy('src/features/(**)/')
+					.shouldNot()
+					.containDependency('aa', 'bb')
+					.check(options)
+			).toEqual([]);
+		});
+
+		describe('in an Nx workspace', () => {
+			let workspace: string;
+
+			beforeAll(() => {
+				workspace = fs.realpathSync(
+					fs.mkdtempSync(path.join(os.tmpdir(), 'archunit-nx-'))
+				);
+				fs.writeFileSync(path.join(workspace, 'nx.json'), '{}');
+				fs.mkdirSync(path.join(workspace, '.nx', 'workspace-data'), {
+					recursive: true,
+				});
+				fs.writeFileSync(
+					path.join(workspace, '.nx', 'workspace-data', 'project-graph.json'),
+					JSON.stringify({
+						nodes: {},
+						externalNodes: {},
+						dependencies: {
+							shop: [
+								{
+									source: 'shop',
+									target: 'feature-cart',
+									type: 'static',
+								},
+							],
+							'feature-cart': [
+								{
+									source: 'feature-cart',
+									target: 'shared-ui',
+									type: 'static',
+								},
+								{
+									source: 'feature-cart',
+									target: 'feature-user',
+									type: 'static',
+								},
+							],
+							'feature-user': [
+								{
+									source: 'feature-user',
+									target: 'shared-ui',
+									type: 'static',
+								},
+							],
+							'shared-ui': [],
+							'shared-util': [],
+						},
+					})
+				);
+			});
+
+			afterAll(() => {
+				fs.rmSync(workspace, { recursive: true, force: true });
+			});
+
+			it('a misspelled project name fails and lists the projects', async () => {
+				const violations = await nxProjectSlices(workspace)
+					.shouldNot()
+					.containDependency('feature-cartt', 'feature-user')
+					.check();
+
+				expect(violations).toEqual([
+					new EmptyTestViolation(
+						['feature-cartt'],
+						undefined,
+						false,
+						'slices',
+						[
+							'feature-cart',
+							'feature-user',
+							'shared-ui',
+							'shared-util',
+							'shop',
+						]
+					),
+				]);
+			});
+
+			it('a project without dependencies is a slice', async () => {
+				const violations = await nxProjectSlices(workspace)
+					.shouldNot()
+					.containDependency('shared-util', 'shop')
+					.check();
+
+				expect(violations).toEqual([]);
+			});
+
+			it('the projects named correctly are checked as before', async () => {
+				const violations = await nxProjectSlices(workspace)
+					.shouldNot()
+					.containDependency('feature-cart', 'feature-user')
+					.check();
+
+				expect(violations).toHaveLength(1);
+				expect(violations[0]).toBeInstanceOf(ViolatingEdge);
+			});
 		});
 	});
 

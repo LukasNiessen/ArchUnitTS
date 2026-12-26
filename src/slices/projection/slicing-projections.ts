@@ -12,6 +12,17 @@ export const sliceByPattern = (pattern: string): MapFunction => {
 };
 
 /**
+ * Finds the slice of a single file under a slice pattern such as `src/(**)/`, the
+ * same way {@link sliceByPattern} does for both ends of a dependency.
+ *
+ * @returns for a file, its slice, or undefined when the file is in no slice
+ */
+export const sliceOfFile = (pattern: string): ((file: string) => string | undefined) => {
+	const regexp = slicePatternToRegExp(pattern);
+	return (file) => stripSlice(file, regexp);
+};
+
+/**
  * Compiles a slice pattern such as `src/(**)/` to the regular expression that finds the
  * slice of a file. The slice is the folder at the place of `(**)`, named as it is
  * (`user-profile`, `v1.2`, `[slug]`, `(group)`). When nothing follows `(**)`, a file
