@@ -289,6 +289,33 @@ const extractGraphUncached = async (
 	const compilerHost = ts.createCompilerHost(parsedConfig);
 	logger?.debug(options?.logging, 'Created TypeScript compiler host');
 
+	// One module resolution cache per compiler options, as TypeScript's own program has.
+	// Resolving each import from scratch looked up the same directories and package.json
+	// files again for every file (168,000 imports in vscode).
+	const resolutionCaches = new Map<CompilerOptions, ts.ModuleResolutionCache>();
+	const resolveModule = (
+		moduleName: string,
+		containingFile: string,
+		compilerOptions: CompilerOptions
+	): ts.ResolvedModuleFull | undefined => {
+		let cache = resolutionCaches.get(compilerOptions);
+		if (cache === undefined) {
+			cache = ts.createModuleResolutionCache(
+				compilerHost.getCurrentDirectory(),
+				(fileName) => compilerHost.getCanonicalFileName(fileName),
+				compilerOptions
+			);
+			resolutionCaches.set(compilerOptions, cache);
+		}
+		return ts.resolveModuleName(
+			moduleName,
+			containingFile,
+			compilerOptions,
+			compilerHost,
+			cache
+		).resolvedModule;
+	};
+
 	const files = [
 		...new Set(configContexts.flatMap((context) => context.parsedConfig.fileNames)),
 	];
@@ -378,12 +405,11 @@ const extractGraphUncached = async (
 				const resolvedModules = new Map<string, ts.ResolvedModuleFull>();
 				for (const compilerOptions of sourceCompilerOptions) {
 					try {
-						let resolvedModule = ts.resolveModuleName(
+						let resolvedModule = resolveModule(
 							module,
 							sourceFile.fileName,
-							compilerOptions,
-							compilerHost
-						).resolvedModule;
+							compilerOptions
+						);
 
 						if (resolvedModule === undefined) {
 							const resolver = new ImportPathsResolver(compilerOptions);
@@ -397,12 +423,11 @@ const extractGraphUncached = async (
 									options?.logging,
 									`Import path resolved from "${module}" to "${bestGuess}"`
 								);
-								resolvedModule = ts.resolveModuleName(
+								resolvedModule = resolveModule(
 									bestGuess,
 									sourceFile.fileName,
-									compilerOptions,
-									compilerHost
-								).resolvedModule;
+									compilerOptions
+								);
 							}
 						}
 
