@@ -17,7 +17,7 @@ The #1 architecture testing library for TypeScript, measured by downloads.
 
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
-[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Features](#-features) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
+[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Used By](#-used-by) • [Features](#-features) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
 
 ## ⚡ 5 min Quickstart
 
@@ -242,6 +242,30 @@ Here are a few repositories with fully functioning examples that use ArchUnitTS 
 - **[Vitest Example](https://github.com/LukasNiessen/ArchUnitTS-Vitest-Example)**: Complete Vitest setup with architecture tests
 - **[Jest Example](https://github.com/LukasNiessen/ArchUnitTS-Jest-Example)**: Full Jest integration examples
 - **[Jasmine Example](https://github.com/LukasNiessen/ArchUnitTS-Jasmine-Example)**: Jasmine testing framework integration
+
+## 🏢 Used By
+
+Organizations whose public repositories use ArchUnitTS:
+
+- **Neo4j Labs**: [neo4j-labs/nams-plugins](https://github.com/neo4j-labs/nams-plugins)
+- **Intealth**: [intealth-mda/axc](https://github.com/intealth-mda/axc)
+- **The Australian Greens**: [australiangreens/ag-arch-rules](https://github.com/australiangreens/ag-arch-rules), [australiangreens/ag-internal-components](https://github.com/australiangreens/ag-internal-components)
+- **agridata.ch**: [agridata-ch/frontend](https://github.com/agridata-ch/frontend)
+- **IT'IS Foundation**: [ITISFoundation/mmux_vite](https://github.com/ITISFoundation/mmux_vite)
+- **Quix**: [quix-it/quix-quang](https://github.com/quix-it/quix-quang)
+- **Stackable**: [stackabletech/cockpit](https://github.com/stackabletech/cockpit)
+- **Network Perspective**: [Network-Perspective/OpenShrike](https://github.com/Network-Perspective/OpenShrike)
+- **Miragon**: [Miragon/egon-core](https://github.com/Miragon/egon-core)
+- **Simnova (CellixJS)**: [CellixJs/cellixjs](https://github.com/CellixJs/cellixjs)
+- **Civic Tech DC**: [civictechdc/votecatcher](https://github.com/civictechdc/votecatcher)
+- **Ferni AI**: [ferni-ai/voiceai](https://github.com/ferni-ai/voiceai)
+- **Missionary TECH Team**: [techteam25/JobPostings](https://github.com/techteam25/JobPostings)
+- **Cloud Native Aix-Marseille**: [cloud-native-aixmarseille/meetup-event-automation](https://github.com/cloud-native-aixmarseille/meetup-event-automation)
+- **Codesai**: [Codesai/practice_program_ts_audiense](https://github.com/Codesai/practice_program_ts_audiense)
+- **Chalmers Sångkör**: [chalmers-choir/csk-hub](https://github.com/chalmers-choir/csk-hub)
+- **Thruput**: [thruput-io/agents](https://github.com/thruput-io/agents)
+
+_Compiled from public GitHub repositories in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
 
 ## 🐣 Features
 
