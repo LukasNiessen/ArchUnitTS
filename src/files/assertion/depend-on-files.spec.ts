@@ -253,6 +253,25 @@ describe('dependOnFiles', () => {
 		});
 	});
 
+	it('checks 200,000 dependencies in linear time', () => {
+		// Looking each edge up in the lists of matching edges took about 12 s here; matching
+		// the 400,000 labels against the patterns is most of the 3 s allowed.
+		const edges = Array.from({ length: 200_000 }, (_, i) =>
+			simpleEdge(`src/ui/file-${i}.ts`, `src/${i % 2 ? 'db' : 'ui'}/file-${i}.ts`)
+		);
+		const ui = [{ regExp: /^src\/ui\//, options: { target: 'path' as const } }];
+		const db = [{ regExp: /^src\/db\//, options: { target: 'path' as const } }];
+
+		const start = performance.now();
+		const forbidden = gatherDependOnFileViolations(edges, ui, db, true);
+		const required = gatherDependOnFileViolations(edges, ui, db, false);
+		const elapsedMs = performance.now() - start;
+
+		expect(forbidden).toHaveLength(100_000);
+		expect(required).toHaveLength(100_000);
+		expect(elapsedMs).toBeLessThan(3000);
+	});
+
 	function simpleEdge(from: string, to: string): ProjectedEdge {
 		return {
 			sourceLabel: from,
