@@ -210,12 +210,11 @@ const formatDiagnostic = (diagnostic: ts.Diagnostic): string =>
 
 const graphCache: Map<string, Promise<Edge[]>> = new Map();
 
-const graphCacheKey = (
-	configFileName: string | undefined,
-	options: CheckOptions | undefined
-): string =>
+const graphCacheKey = (configFile: string, options: CheckOptions | undefined): string =>
 	JSON.stringify([
-		configFileName,
+		// Absolute: a relative path, or none at all, names another project as soon as the
+		// working directory changes.
+		path.resolve(configFile),
 		options?.ignoreReferencedConfigErrors ?? false,
 		options?.extendedDependencies === true,
 	]);
@@ -243,7 +242,14 @@ export const extractGraph = async (
 		clearGraphCache();
 	}
 
-	const cacheKey = graphCacheKey(configFileName, options);
+	const configFile = configFileName ?? guessLocationOfTsconfig(options);
+	if (!configFile) {
+		const error = 'Could not find configuration path';
+		logger?.error(options?.logging, error);
+		throw new TechnicalError(error);
+	}
+
+	const cacheKey = graphCacheKey(configFile, options);
 	const cachedResult = graphCache.get(cacheKey);
 	if (cachedResult) {
 		logger?.debug(options?.logging, 'Using cached graph extraction result');
@@ -251,7 +257,7 @@ export const extractGraph = async (
 	}
 
 	logger?.debug(options?.logging, 'No cached result found, computing new graph');
-	const computedResult = extractGraphUncached(configFileName, options);
+	const computedResult = extractGraphUncached(configFile, options);
 	graphCache.set(cacheKey, computedResult);
 	const result = await computedResult;
 	logger?.info(
@@ -262,17 +268,10 @@ export const extractGraph = async (
 };
 
 const extractGraphUncached = async (
-	configFileName?: string,
+	configFile: string,
 	options?: CheckOptions
 ): Promise<Edge[]> => {
 	logger?.debug(options?.logging, 'Starting uncached graph extraction');
-
-	const configFile = configFileName ?? guessLocationOfTsconfig(options);
-	if (!configFile) {
-		const error = 'Could not find configuration path';
-		logger?.error(options?.logging, error);
-		throw new TechnicalError(error);
-	}
 
 	logger?.info(options?.logging, `Using TypeScript config file: ${configFile}`);
 

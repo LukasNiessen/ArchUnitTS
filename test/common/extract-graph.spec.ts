@@ -121,4 +121,48 @@ describe('extractGraph', () => {
 			extractGraph('/non/existent/tsconfig.json')
 		).rejects.toThrow();
 	});
+
+	describe('when the working directory changes', () => {
+		const workingDirectory = process.cwd();
+		const sampleFolder = (name: string) =>
+			path.resolve(__dirname, '..', 'files', 'integration', 'samples', name);
+		const sources = (edges: { source: string }[]) =>
+			new Set(edges.map((edge) => edge.source));
+
+		afterEach(() => {
+			process.chdir(workingDirectory);
+		});
+
+		it('should not reuse the graph of the tsconfig found from another directory', async () => {
+			process.chdir(sampleFolder('namingsample'));
+			const naming = await extractGraph();
+			process.chdir(sampleFolder('absoluteimports'));
+			const absolute = await extractGraph();
+
+			expect(sources(naming)).toContain('src/controllers/Controller.ts');
+			expect(sources(absolute)).toContain('src/components/ATest/ATest.ts');
+			expect(sources(absolute)).not.toContain('src/controllers/Controller.ts');
+		});
+
+		it('should not reuse the graph of another tsconfig with the same relative path', async () => {
+			process.chdir(sampleFolder('namingsample'));
+			const naming = await extractGraph('tsconfig.json');
+			process.chdir(sampleFolder('absoluteimports'));
+			const absolute = await extractGraph('tsconfig.json');
+
+			expect(sources(naming)).toContain('src/controllers/Controller.ts');
+			expect(sources(absolute)).toContain('src/components/ATest/ATest.ts');
+			expect(sources(absolute)).not.toContain('src/controllers/Controller.ts');
+		});
+
+		it('should share the graph of a tsconfig named by a relative and an absolute path', async () => {
+			process.chdir(sampleFolder('namingsample'));
+			const relative = await extractGraph('tsconfig.json');
+			const absolute = await extractGraph(
+				path.join(sampleFolder('namingsample'), 'tsconfig.json')
+			);
+
+			expect(absolute).toBe(relative);
+		});
+	});
 });
