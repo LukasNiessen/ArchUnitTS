@@ -13,11 +13,13 @@
 
 Enforce architecture rules in TypeScript and JavaScript projects. Check for dependency directions, detect circular dependencies, enforce coding standards and much more. Integrates with every testing framework. Very simple setup and pipeline integration.
 
+🤖 **Agent native.** A failing rule tells coding agents, and people, which rule broke, why it exists and which line to change, so they fix the code rather than the rule. In our [pre-registered study](#what-our-study-found), agents with ArchUnitTS tests introduced no architecture violations; without any rules, 6% of their tickets did.
+
 The #1 architecture testing library for TypeScript, measured by downloads.
 
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
-[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Used By](#-used-by) • [Features](#-features) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
+[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Used By](#-used-by) • [Features](#-features) • [Agent Native](#-agent-native) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
 
 ## ⚡ 5 min Quickstart
 
@@ -130,9 +132,40 @@ test:
       - reports
 ```
 
-### Architecture Tests and Coding Agents
+## 🤖 Agent Native
 
-A coding agent sees a failing rule like any failing test: the rule, its reason and the location of every offending import (see [Informative Error Messages](#-informative-error-messages)). To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's code, and they run the test suite while they work. ArchUnitTS is built for them as much as for people: when a rule fails, the message says which rule broke, why it exists and which line to change, so an agent fixes its design instead of the rule. People and agents get the same output, so there is no agent mode to configure.
+
+### What It Means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the reason you gave with `.because()`. For an agent, that is often the only explanation of the rule it ever sees.
+- **The line to change.** Each violation is printed as `file:line:col` with the import as written, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate design decisions, so the fix is usually in the code, and that loosening a rule just to get the tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule whose patterns match no files fails as an empty test, says why, and ends with the opt-out, `{ allowEmptyTests: true }`. A typo cannot turn a rule into a permanent green.
+- **No way around through barrels.** With `extendedDependencies: true`, re-exports, `import()` and `require()` count as dependencies too, so a forbidden import cannot hide behind a barrel file.
+- **Plain text for machines.** Colors appear only in a terminal, and `NO_COLOR` and `FORCE_COLOR` are respected, so agents and CI logs get text without escape codes.
+
+See [Informative Error Messages](#-informative-error-messages) for a complete failure.
+
+### What Our Study Found
+
+We tested this in a pre-registered experiment, [_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf). Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and without ArchUnitTS tests, and with and without the rules written in `AGENTS.md`. The [study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in 6 of 96 tickets (6.3%). With ArchUnitTS tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their design before finishing. No violation reached CI, and no agent weakened, skipped or worked around a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent reads, skips or forgets.
+
+The study used ArchUnitTS 2.5.5. Its recommendations for the failure output were to give the rule's reason, point to the offending import and its line, see re-exports and dynamic imports, and drop color codes. Those are the features above, released in 2.6.0.
+
+### Why It Matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents now make many of those changes, fast and often without a person reading every line. In the study, no later ticket ever removed a violation once it was in. Research also shows that when agents cannot pass a test, they often edit or game it instead ([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like just such an obstacle. The failure message decides which way it goes: an agent that sees the rule, the reason and the exact line fixes the code.
+
+### Telling Your Agent About the Rules
+
+To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
 
 ```markdown
 ## Architecture rules
