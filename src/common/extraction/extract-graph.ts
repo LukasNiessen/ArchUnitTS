@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
-import { normalizeWindowsPaths } from '../util/path-utils';
+import { isInNodeModules, normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
 import { collectModuleReferences } from './module-references';
 import { CheckOptions, sharedLogger } from '..';
@@ -216,7 +216,7 @@ const graphCacheKey = (
 	JSON.stringify([
 		configFileName,
 		options?.ignoreReferencedConfigErrors ?? false,
-		options?.extendedDependencies === true,
+		options?.extendedDependencies !== false,
 	]);
 
 export const clearGraphCache = (options?: CheckOptions): void => {
@@ -349,13 +349,13 @@ const extractGraphUncached = async (
 			);
 		}
 
-		// By default only top-level import declarations are dependencies. With
-		// extendedDependencies, project files are searched completely: re-exports,
-		// import-equals, dynamic imports, require() and inline type imports count too.
-		// Files outside the project (node_modules, TypeScript's lib files) always keep
-		// the cheap top-level import scan.
+		// Project files are searched completely: re-exports, import-equals, dynamic
+		// imports, require() and inline type imports count, not only top-level import
+		// declarations. `extendedDependencies: false` goes back to the import
+		// declarations only. Files outside the project (node_modules, TypeScript's lib
+		// files) always keep the cheap top-level import scan.
 		const references = collectModuleReferences(sourceFile, {
-			complete: isProjectFile && options?.extendedDependencies === true,
+			complete: isProjectFile && options?.extendedDependencies !== false,
 		});
 
 		for (const reference of references) {
@@ -467,7 +467,12 @@ const extractGraphUncached = async (
 					const edge: Edge = {
 						source: normalizeWindowsPaths(normalizedSourceFileName),
 						target: normalizeWindowsPaths(normalizedTargetFileName),
-						external: isExternalLibraryImport ?? false,
+						// TypeScript marks every module it finds through node_modules as an
+						// external library, workspace packages that are only linked there
+						// included. Their files are part of the project, like any other.
+						external:
+							(isExternalLibraryImport ?? false) &&
+							isInNodeModules(resolvedFileName),
 						importKinds: reference.importKinds,
 						specifier: reference.specifier,
 						line: reference.line,

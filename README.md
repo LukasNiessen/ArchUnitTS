@@ -280,7 +280,7 @@ it('business layer should not depend on presentation', async () => {
 });
 ```
 
-By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name (`import type` included), as in earlier versions. Other references count only when you opt in with `{ extendedDependencies: true }` (see [Extended dependencies](#extended-dependencies)): re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
+A file depends on every module it references: `import ... from './x'` and `import './x'` (`import type` included), re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file (see [Extended dependencies](#extended-dependencies)). Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
 ### Naming Conventions
 
@@ -410,6 +410,10 @@ it('should not contain forbidden dependencies', async () => {
   await expect(rule).toPassAsync();
 });
 ```
+
+`definedBy('src/(**)/')` puts each file into the slice named after the folder directly below `src` that contains it: `src/user-profile/views/page.ts` is in the slice `user-profile`. Slice names are folder names as they are, with dashes, dots, brackets and parentheses (`order-history`, `v1.2`, `[slug]`, `(shop)`). Without the trailing `/`, a file directly in `src` is a slice too, named up to its first dot. The folders around `(**)` are written as they are, not as a glob, so `src/**/(**)` is an error.
+
+Slice rules fail as an _empty test_ when they check nothing: when the slice pattern puts no file into a slice, and when `containDependency()` names a slice that no file is in. The message lists the slices there are, so a typo is quick to fix. A diagram may name components that have no files yet, as every dependency between slices has to be in the diagram anyway; with `ignoringUnknownNodes()`, the components also select the slices to check, so each of them has to be a slice. The same holds for project names in `nxProjectSlices()` rules.
 
 ### Dependency Graph Reports
 
@@ -642,7 +646,7 @@ await expect(rule).toPassAsync(options);
 ```
 
 Here `options` can be used to enable logging, disable caching, allow empty tests,
-count dependencies that are not import declarations, or opt into best-effort
+count only import declarations as dependencies, or opt into best-effort
 extraction when a referenced TypeScript config is broken.
 
 ```javascript
@@ -654,8 +658,8 @@ extraction when a referenced TypeScript config is broken.
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
-  // also count re-exports, import x = require(), and import(), require() and import('./x').Type anywhere in a file as dependencies
-  extendedDependencies: true,
+  // count only top-level import declarations as dependencies, as ArchUnitTS 2.6 and earlier did (default: true, every reference counts)
+  extendedDependencies: false,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
   clearCache: true // reading nodes, imports etc is normally cached,
@@ -741,7 +745,7 @@ interface CheckOptions {
     level: 'debug' | 'info' | 'warn' | 'error';
   };
   allowEmptyTests?: boolean; // Default: false
-  extendedDependencies?: boolean; // Default: false
+  extendedDependencies?: boolean; // Default: true
   ignoreReferencedConfigErrors?: boolean; // Default: false
   clearCache?: boolean; // Default: false
 }
@@ -749,18 +753,22 @@ interface CheckOptions {
 
 #### Extended dependencies
 
-By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name, as in all earlier versions. With `extendedDependencies: true`, these count as dependencies too:
+A file depends on what its `import ... from './x'` and `import './x'` declarations name, and on these references too:
 
 - re-exports, such as barrel files: `export * from './x'`, `export { a } from './x'`
 - `import x = require('./x')`
 - `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
 - inline type references: `import('./x').Type`
 
+Up to ArchUnitTS 2.6, these counted only with `{ extendedDependencies: true }`, so a rule passed when a dependency went through a barrel file, a lazy `import()` or `require()`. After updating, such a rule fails: the dependency is real, so fix the code, as the failure message suggests.
+
+To go back to the import declarations only, for example to update step by step, pass `false`:
+
 ```typescript
-await expect(rule).toPassAsync({ extendedDependencies: true });
+await expect(rule).toPassAsync({ extendedDependencies: false });
 ```
 
-The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules. It is off by default because it can make rules that pass today fail, for example when a cycle closes through a lazy `import()`.
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules.
 
 #### Referenced TypeScript config errors
 
@@ -1164,7 +1172,7 @@ package "Data Layer" {
 [ViewModels] --> [Domain Models]
 @enduml`;
 
-  const rule = projectSlices().definedBy('src/**/(**)').should().adhereToDiagram(diagram);
+  const rule = projectSlices().definedBy('src/(**)/').should().adhereToDiagram(diagram);
 
   await expect(rule).toPassAsync();
 });
@@ -1516,6 +1524,10 @@ ArchUnitTS works with Jest, Jasmine, Vitest, Mocha, and any other testing framew
 
 Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects too. You'll get the most benefit with TypeScript due to better static analysis capabilities.
 
+**Q: Does ArchUnitTS see dependencies between the packages of a monorepo?**
+
+Yes, for npm, pnpm and yarn workspaces whose packages are part of the tsconfig you check. An import by package name, such as `import { db } from '@acme/db'`, resolves to that package's files, even though the package manager links it through `node_modules`. These files belong to the project like any other, so dependency, cycle and slice rules see the import, for example `projectSlices().definedBy('packages/(**)/')`. Up to ArchUnitTS 2.6, such imports counted as external, and cycle and slice rules ignored them.
+
 **Q: How do I handle false positives in architecture rules?**
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.
@@ -1586,4 +1598,4 @@ This project is under the **MIT** license.
 
 ### Special Note on Cycle-Free Checks
 
-Empty checks are particularly nuanced for cycle-free assertions. Consider this scenario: folder A contains one file that only depends on folder B. When testing `.inFolder("A").should().haveNoCycles()`, we want to check for cycles _within_ folder A only. However, if we report an empty test error, users might be confused since folder A does contain a file. Therefore, cycle-free checks use a more permissive approach and check the unfiltered file set for emptiness, rather than the filtered set that's actually analyzed for cycles.
+A cycle rule is an empty test when no file matches its patterns. A file counts even when none of its dependencies stays inside the selection: folder A contains one file that only depends on folder B, so `.inFolder('A/**').should().haveNoCycles()` finds no cycle in A and passes. A typo such as `.inFolder('AA/**')` fails. Up to ArchUnitTS 2.6, cycle rules failed as empty tests only when the project had no files at all, so a typo in the folder passed.

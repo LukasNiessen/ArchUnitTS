@@ -3,11 +3,11 @@ import {
 	Violation,
 	EmptyTestViolation,
 	describeEmptySelection,
+	writtenEmptySelection,
 } from '../../common/assertion';
 import { Edge } from '../../common/extraction/graph';
 import { ProjectedEdge } from '../../common/projection';
 import { ImportKind } from '../../common/util/import-kinds';
-import { writtenPatterns } from '../../common/regex-factory';
 import {
 	ViolatingNode,
 	ViolatingCycle,
@@ -109,12 +109,19 @@ export class ViolationFactory {
 
 	private static emptyTest(violation: EmptyTestViolation): string {
 		const { singular, plural, role } = describeEmptySelection(violation.selection);
+		const checked =
+			violation.selection === 'slices'
+				? `the rule checks nothing for ${violation.filters.length === 1 ? 'it' : 'them'}`
+				: 'it checks nothing';
 		const first =
 			violation.filters.length > 0
-				? `Empty test: no ${singular} matches ${writtenPatterns(violation.filters)} (${role}), so it checks nothing.`
+				? `Empty test: no ${singular} matches ${writtenEmptySelection(violation.filters, violation.selection)} (${role}), so ${checked}.`
 				: `Empty test: this rule found no ${plural} to check, so it checks nothing.`;
 		return [
 			ColorUtils.yellow(first),
+			...(violation.available !== undefined && violation.available.length > 0
+				? [`The ${plural} are ${listed(violation.available)}.`]
+				: []),
 			`This check is deliberate: a rule that selects no ${plural} always passes and protects nothing.`,
 			`Usually the pattern has a typo, or the ${plural} were moved or renamed.`,
 			'If the selection is meant to be empty, or you have another clear reason, you can turn this check off with { allowEmptyTests: true }.',
@@ -183,6 +190,16 @@ export class ViolationFactory {
 		}
 	}
 }
+
+/** At most this many names are listed in a message, so it stays short. */
+const LISTED_NAMES = 10;
+
+/** Names for a message, e.g. `'a', 'b' and 3 more`. */
+const listed = (names: readonly string[]): string => {
+	const shown = names.slice(0, LISTED_NAMES).map((name) => `'${name}'`);
+	const more = names.length - shown.length;
+	return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ');
+};
 
 /**
  * How a file refers to another one, e.g. `import '../db/db'` or `import('./a')`.

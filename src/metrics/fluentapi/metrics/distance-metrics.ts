@@ -383,8 +383,9 @@ export class DistanceCondition extends ArchRule implements Checkable {
 			);
 		}
 
-		// Check for empty test condition
-		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
+		// Check for empty test condition, after filtering: a folder or file name with
+		// a typo selects nothing
+		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
 				undefined,
@@ -514,8 +515,9 @@ export class ZoneCondition extends ArchRule implements Checkable {
 			);
 		}
 
-		// Check for empty test condition
-		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
+		// Check for empty test condition, after filtering: a folder or file name with
+		// a typo selects nothing
+		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
 				undefined,

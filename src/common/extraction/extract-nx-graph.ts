@@ -12,7 +12,30 @@ type Outgoing = {
 	target: string;
 };
 
+type ProjectGraph = {
+	nodes?: { [name: string]: unknown };
+	dependencies?: Nodes;
+};
+
 export const extractNxGraph = (rootFolder?: string): Graph => {
+	return mapToGraph(readProjectGraph(rootFolder).dependencies ?? {});
+};
+
+/**
+ * The names of all projects in the Nx project graph, those without any dependencies
+ * included.
+ */
+export const extractNxProjectNames = (rootFolder?: string): string[] => {
+	const projectGraph = readProjectGraph(rootFolder);
+	return [
+		...new Set([
+			...Object.keys(projectGraph.nodes ?? {}),
+			...Object.keys(projectGraph.dependencies ?? {}),
+		]),
+	];
+};
+
+const readProjectGraph = (rootFolder?: string): ProjectGraph => {
 	const workspaceRoot = rootFolder ?? guessNxWorkspaceRoot();
 
 	// The location of the project graph was moved from .nx/cache to .nx/workspace-data in Nx v19.2.0
@@ -34,9 +57,7 @@ export const extractNxGraph = (rootFolder?: string): Graph => {
 	const depGraph = fs.readFileSync(
 		path.join(projectGraphCacheDirectory, 'project-graph.json')
 	);
-	const deps: Nodes = JSON.parse(depGraph.toString('utf-8')).dependencies;
-
-	return mapToGraph(deps);
+	return JSON.parse(depGraph.toString('utf-8'));
 };
 
 const mapToGraph = (nodes: Nodes): Graph => {
