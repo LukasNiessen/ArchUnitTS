@@ -297,8 +297,11 @@ Organizations whose public repositories use ArchUnitTS:
 - **Codesai**: [Codesai/practice_program_ts_audiense](https://github.com/Codesai/practice_program_ts_audiense)
 - **Chalmers Sångkör**: [chalmers-choir/csk-hub](https://github.com/chalmers-choir/csk-hub)
 - **Thruput**: [thruput-io/agents](https://github.com/thruput-io/agents)
+- …and many more.
 
-_Compiled from public GitHub repositories in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
+This list only covers public repositories. ArchUnitTS also has strong enterprise adoption in private codebases.
+
+_Compiled in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
 
 ## 🐣 Features
 
