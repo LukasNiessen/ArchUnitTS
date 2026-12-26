@@ -10,6 +10,11 @@ export interface ProjectionOptions {
 	includeExternals?: boolean;
 }
 
+/**
+ * One node per file in the graph, with its incoming and outgoing edges in graph order.
+ * Nodes come in the order files first appear as an edge target, then the files that only
+ * appear as a source.
+ */
 export const projectToNodes = (
 	graph: Edge[],
 	options: ProjectionOptions = {}
@@ -18,16 +23,25 @@ export const projectToNodes = (
 		? graph
 		: graph.filter((e) => !e.external);
 
-	// Get unique file names from both sources and targets
-	const uniqueFiles = new Set([
-		...filteredGraph.map((edge) => edge.target),
-		...filteredGraph.map((edge) => edge.source),
-	]);
+	// Indexed by label: filtering the whole graph for every file made this quadratic
+	// (about 4 billion comparisons for the 12,000 files of vscode).
+	const nodes = new Map<string, ProjectedNode>();
+	const addNode = (label: string): void => {
+		if (!nodes.has(label)) {
+			nodes.set(label, { label, incoming: [], outgoing: [] });
+		}
+	};
+	for (const edge of filteredGraph) {
+		addNode(edge.target);
+	}
+	for (const edge of filteredGraph) {
+		addNode(edge.source);
+	}
 
-	// Transform to projected nodes with incoming and outgoing edges
-	return Array.from(uniqueFiles).map((fileName) => ({
-		label: fileName,
-		incoming: filteredGraph.filter((edge) => edge.target === fileName),
-		outgoing: filteredGraph.filter((edge) => edge.source === fileName),
-	}));
+	for (const edge of filteredGraph) {
+		(nodes.get(edge.target) as ProjectedNode).incoming.push(edge);
+		(nodes.get(edge.source) as ProjectedNode).outgoing.push(edge);
+	}
+
+	return Array.from(nodes.values());
 };
