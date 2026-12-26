@@ -25,8 +25,8 @@ const projectWithoutTypes = path.join(
 	'tsconfig.json'
 );
 
-/** The fixture's lazy `import()` calls count only with this option. */
-const extended: CheckOptions = { extendedDependencies: true };
+/** Without it, the fixture's lazy `import()` calls are not dependencies. */
+const narrow: CheckOptions = { extendedDependencies: false };
 
 /**
  * The fixture's folder as seen from the working directory. File paths in violations are
@@ -75,7 +75,7 @@ describe('failure output', () => {
 		process.env = savedEnv;
 	});
 
-	it('file dependencies: rule, reason, compiled globs, one line per import', async () => {
+	it('file dependencies: rule, reason, compiled globs, one line per import, as written', async () => {
 		const rule = projectFiles(project)
 			.inFolder('src/ui/**')
 			.shouldNot()
@@ -84,30 +84,6 @@ describe('failure output', () => {
 			.because('the UI reaches the database only through services');
 
 		expect(await failureMessage(rule)).toBe(
-			[
-				'Architecture rule failed with 1 violation',
-				'',
-				"Rule:     files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
-				'Because:  the UI reaches the database only through services',
-				`Compiled: ${compiled('src/ui/**')}`,
-				`          ${compiled('src/db/**')}`,
-				'',
-				`1. ${P}src/ui/orders.ts:1:1 → ${P}src/db/db.ts   import '../db/db'`,
-				'',
-				NOTE,
-			].join('\n')
-		);
-	});
-
-	it('file dependencies with extendedDependencies: lazy imports too, as written', async () => {
-		const rule = projectFiles(project)
-			.inFolder('src/ui/**')
-			.shouldNot()
-			.dependOnFiles()
-			.inFolder('src/db/**')
-			.because('the UI reaches the database only through services');
-
-		expect(await failureMessage(rule, extended)).toBe(
 			[
 				'Architecture rule failed with 2 violations',
 				'',
@@ -124,11 +100,35 @@ describe('failure output', () => {
 		);
 	});
 
+	it('file dependencies with extendedDependencies: false: import declarations only', async () => {
+		const rule = projectFiles(project)
+			.inFolder('src/ui/**')
+			.shouldNot()
+			.dependOnFiles()
+			.inFolder('src/db/**')
+			.because('the UI reaches the database only through services');
+
+		expect(await failureMessage(rule, narrow)).toBe(
+			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/ui/**' should not depend on files in folder 'src/db/**'",
+				'Because:  the UI reaches the database only through services',
+				`Compiled: ${compiled('src/ui/**')}`,
+				`          ${compiled('src/db/**')}`,
+				'',
+				`1. ${P}src/ui/orders.ts:1:1 → ${P}src/db/db.ts   import '../db/db'`,
+				'',
+				NOTE,
+			].join('\n')
+		);
+	});
+
 	it('cycles: one violation, one line per import of the cycle', async () => {
-		// The fixture's cycle closes through a lazy import, which needs the option
+		// The fixture's cycle closes through a lazy import
 		const rule = projectFiles(project).inFolder('src/**').should().haveNoCycles();
 
-		expect(await failureMessage(rule, extended)).toBe(
+		expect(await failureMessage(rule)).toBe(
 			[
 				'Architecture rule failed with 1 violation',
 				'',
@@ -223,7 +223,7 @@ describe('failure output', () => {
 			.shouldNot()
 			.containDependency('ui', 'db');
 
-		expect(await failureMessage(rule, extended)).toBe(
+		expect(await failureMessage(rule)).toBe(
 			[
 				'Architecture rule failed with 1 violation',
 				'',

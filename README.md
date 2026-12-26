@@ -280,7 +280,7 @@ it('business layer should not depend on presentation', async () => {
 });
 ```
 
-By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name (`import type` included), as in earlier versions. Other references count only when you opt in with `{ extendedDependencies: true }` (see [Extended dependencies](#extended-dependencies)): re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
+A file depends on every module it references: `import ... from './x'` and `import './x'` (`import type` included), re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file (see [Extended dependencies](#extended-dependencies)). Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
 ### Naming Conventions
 
@@ -642,7 +642,7 @@ await expect(rule).toPassAsync(options);
 ```
 
 Here `options` can be used to enable logging, disable caching, allow empty tests,
-count dependencies that are not import declarations, or opt into best-effort
+count only import declarations as dependencies, or opt into best-effort
 extraction when a referenced TypeScript config is broken.
 
 ```javascript
@@ -654,8 +654,8 @@ extraction when a referenced TypeScript config is broken.
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
-  // also count re-exports, import x = require(), and import(), require() and import('./x').Type anywhere in a file as dependencies
-  extendedDependencies: true,
+  // count only top-level import declarations as dependencies, as ArchUnitTS 2.6 and earlier did (default: true, every reference counts)
+  extendedDependencies: false,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
   clearCache: true // reading nodes, imports etc is normally cached,
@@ -741,7 +741,7 @@ interface CheckOptions {
     level: 'debug' | 'info' | 'warn' | 'error';
   };
   allowEmptyTests?: boolean; // Default: false
-  extendedDependencies?: boolean; // Default: false
+  extendedDependencies?: boolean; // Default: true
   ignoreReferencedConfigErrors?: boolean; // Default: false
   clearCache?: boolean; // Default: false
 }
@@ -749,18 +749,22 @@ interface CheckOptions {
 
 #### Extended dependencies
 
-By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name, as in all earlier versions. With `extendedDependencies: true`, these count as dependencies too:
+A file depends on what its `import ... from './x'` and `import './x'` declarations name, and on these references too:
 
 - re-exports, such as barrel files: `export * from './x'`, `export { a } from './x'`
 - `import x = require('./x')`
 - `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
 - inline type references: `import('./x').Type`
 
+Up to ArchUnitTS 2.6, these counted only with `{ extendedDependencies: true }`, so a rule passed when a dependency went through a barrel file, a lazy `import()` or `require()`. After updating, such a rule fails: the dependency is real, so fix the code, as the failure message suggests.
+
+To go back to the import declarations only, for example to update step by step, pass `false`:
+
 ```typescript
-await expect(rule).toPassAsync({ extendedDependencies: true });
+await expect(rule).toPassAsync({ extendedDependencies: false });
 ```
 
-The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules. It is off by default because it can make rules that pass today fail, for example when a cycle closes through a lazy `import()`.
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules.
 
 #### Referenced TypeScript config errors
 

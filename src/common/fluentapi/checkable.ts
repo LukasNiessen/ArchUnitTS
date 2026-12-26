@@ -21,11 +21,15 @@ export interface CheckOptions {
 	ignoreReferencedConfigErrors?: boolean;
 
 	/**
-	 * When true, also counts dependencies that are not written as an
-	 * `import ... from './x'` declaration: re-exports (`export ... from './x'`),
-	 * `import x = require('./x')`, lazy `import('./x')`, and `require('./x')` and
-	 * `import('./x').Type` anywhere in a file. Defaults to false, so that existing rules
-	 * keep their results.
+	 * Which references in a file count as dependencies. By default (`true`), every
+	 * way of depending on a module counts: `import ... from './x'` and `import './x'`,
+	 * re-exports (`export ... from './x'`, barrel files), `import x = require('./x')`,
+	 * and lazy `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in a
+	 * file.
+	 *
+	 * Set it to `false` to count only top-level `import ... from './x'` and
+	 * `import './x'` declarations, the graph of ArchUnitTS 2.6 and earlier. Rules then
+	 * miss dependencies that go through a barrel file, a lazy import or `require()`.
 	 */
 	extendedDependencies?: boolean;
 
