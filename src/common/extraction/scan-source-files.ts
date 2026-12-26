@@ -24,6 +24,9 @@ type ProgramSourceFile = ts.SourceFile & {
 /** Replaces the statements of a released syntax tree. */
 const releasedStatements = ts.factory.createNodeArray<ts.Statement>([]);
 
+/** A copy of `text` that shares no memory with the string it may be a slice of. */
+const copyOf = (text: string): string => Buffer.from(text, 'utf16le').toString('utf16le');
+
 /**
  * The files of the program TypeScript creates for `rootNames`, in program order, each
  * with the module references `referencesOf` finds in it.
@@ -48,8 +51,25 @@ export const scanSourceFiles = (
 	>();
 	let unreleasedFiles: ProgramSourceFile[] = [];
 
+	// A specifier read from a syntax tree can be a slice of the text of its file, which
+	// would keep that text in memory for as long as the graph is cached. So specifiers
+	// are copied, and equal ones share a copy.
+	const specifiers = new Map<string, string>();
+	const collect = (sourceFile: ts.SourceFile): ModuleReference[] => {
+		const references = referencesOf(sourceFile);
+		for (const reference of references) {
+			let specifier = specifiers.get(reference.specifier);
+			if (specifier === undefined) {
+				specifier = copyOf(reference.specifier);
+				specifiers.set(specifier, specifier);
+			}
+			reference.specifier = specifier;
+		}
+		return references;
+	};
+
 	const release = (sourceFile: ProgramSourceFile): void => {
-		referencesByFile.set(sourceFile, referencesOf(sourceFile));
+		referencesByFile.set(sourceFile, collect(sourceFile));
 		(sourceFile as { statements: ts.NodeArray<ts.Statement> }).statements =
 			releasedStatements;
 		sourceFile.lineMap = undefined;
@@ -114,6 +134,6 @@ export const scanSourceFiles = (
 
 	return program.getSourceFiles().map((sourceFile) => ({
 		fileName: sourceFile.fileName,
-		references: referencesByFile.get(sourceFile) ?? referencesOf(treeOf(sourceFile)),
+		references: referencesByFile.get(sourceFile) ?? collect(treeOf(sourceFile)),
 	}));
 };
