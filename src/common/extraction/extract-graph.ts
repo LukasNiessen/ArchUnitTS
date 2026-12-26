@@ -287,6 +287,18 @@ const extractGraphUncached = async (
 	const rootDir = projectRootOf(configFile) as string;
 	logger?.info(options?.logging, `Project root directory: ${rootDir}`);
 
+	// Computed once per file: the edges then share one path string per file instead of
+	// each keeping its own (346,000 strings in the cached graph of vscode).
+	const relativePaths = new Map<string, string>();
+	const relativeToRoot = (fileName: string): string => {
+		let relativePath = relativePaths.get(fileName);
+		if (relativePath === undefined) {
+			relativePath = path.relative(rootDir, fileName);
+			relativePaths.set(fileName, relativePath);
+		}
+		return relativePath;
+	};
+
 	const compilerHost = ts.createCompilerHost(parsedConfig);
 	logger?.debug(options?.logging, 'Created TypeScript compiler host');
 
@@ -389,10 +401,7 @@ const extractGraphUncached = async (
 
 		for (const reference of sourceFile.references) {
 			try {
-				const normalizedSourceFileName = path.relative(
-					rootDir,
-					sourceFile.fileName
-				);
+				const normalizedSourceFileName = relativeToRoot(sourceFile.fileName);
 
 				const module = reference.specifier;
 
@@ -459,10 +468,7 @@ const extractGraphUncached = async (
 
 				for (const resolvedModule of resolvedModules.values()) {
 					const { resolvedFileName, isExternalLibraryImport } = resolvedModule;
-					const normalizedTargetFileName = path.relative(
-						rootDir,
-						resolvedFileName
-					);
+					const normalizedTargetFileName = relativeToRoot(resolvedFileName);
 
 					logger?.debug(
 						options?.logging,
@@ -530,7 +536,7 @@ const extractGraphUncached = async (
 
 	for (const sourceFile of projectFiles) {
 		const normalizedFileName = normalizeWindowsPaths(
-			path.relative(rootDir, sourceFile.fileName)
+			relativeToRoot(sourceFile.fileName)
 		);
 
 		// Skip node_modules files if configured so
