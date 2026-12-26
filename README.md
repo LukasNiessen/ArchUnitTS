@@ -1520,6 +1520,10 @@ Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.
 
+**Q: Does ArchUnitTS work on large codebases?**
+
+Yes. The dependency graph of vscode's `src` folder (12,000 files, 173,000 dependencies) is extracted in about 10 seconds with Node's default memory limit, and checking a rule against it then takes well under a second. The graph is cached for the rest of the test run. Jest loads every test file with a fresh module registry, though, so every test file extracts the graph again: put the architecture rules of a project in one test file.
+
 **Q: What's the difference between file-based and class-based rules?**
 
 File-based rules analyze import relationships between files, while class-based rules examine dependencies between classes and their members. Choose based on your architecture validation needs.
