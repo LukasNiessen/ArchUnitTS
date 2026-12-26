@@ -12,6 +12,10 @@ import { writtenPattern, writtenPatterns } from '../regex-factory';
  *   class or an interface
  * - `dependencies`: the files the checked files' dependencies point to
  * - `slices`: the slices a slice rule names, in `containDependency()` or a diagram
+ * - `externalModules`: the npm packages or Node.js built-ins an external module rule
+ *   names
+ * - `filesWithPackageJson`: the files the rule checks, which only counts files that
+ *   belong to a package.json
  */
 export type EmptyTestSelection =
 	| 'files'
@@ -19,7 +23,16 @@ export type EmptyTestSelection =
 	| 'filesWithClasses'
 	| 'filesWithTypes'
 	| 'dependencies'
-	| 'slices';
+	| 'slices'
+	| 'externalModules'
+	| 'filesWithPackageJson';
+
+/**
+ * Selections whose patterns each select on their own, such as slice names: the rule
+ * still checks the others when one of them selects nothing.
+ */
+export const selectsEachPatternOnItsOwn = (selection: EmptyTestSelection): boolean =>
+	selection === 'slices' || selection === 'externalModules';
 
 /**
  * The noun and the role of an empty selection, for messages.
@@ -58,6 +71,18 @@ export const describeEmptySelection = (
 				plural: 'slices',
 				role: 'the slices this rule names',
 			};
+		case 'externalModules':
+			return {
+				singular: 'external module',
+				plural: 'external modules',
+				role: 'the external modules this rule names',
+			};
+		case 'filesWithPackageJson':
+			return {
+				singular: 'file with a package.json',
+				plural: 'files with a package.json',
+				role: 'the files this rule checks',
+			};
 		default:
 			return {
 				singular: 'file',
@@ -76,7 +101,7 @@ export const writtenEmptySelection = (
 	filters: readonly (Filter | string)[],
 	selection: EmptyTestSelection
 ): string =>
-	selection === 'slices'
+	selectsEachPatternOnItsOwn(selection)
 		? filters.map((filter) => writtenPattern(filter)).join(' or ')
 		: writtenPatterns(filters);
 
@@ -112,10 +137,9 @@ export class EmptyTestViolation implements Violation {
 		}
 
 		const { singular, plural, role } = describeEmptySelection(selection);
-		const checked =
-			selection === 'slices'
-				? `checks nothing for ${filters.length === 1 ? 'it' : 'them'}`
-				: 'checks nothing';
+		const checked = selectsEachPatternOnItsOwn(selection)
+			? `checks nothing for ${filters.length === 1 ? 'it' : 'them'}`
+			: 'checks nothing';
 		this.message =
 			customMessage ||
 			(filters.length > 0

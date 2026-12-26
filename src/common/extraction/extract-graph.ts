@@ -6,6 +6,12 @@ import { TechnicalError } from '../error/errors';
 import { isInNodeModules, normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
 import { collectModuleReferences } from './module-references';
+import {
+	classifyExternalModule,
+	ExternalModuleReference,
+	isTypeOnlyReference,
+	recordExternalModules,
+} from './external-modules';
 import { CheckOptions, sharedLogger } from '..';
 
 // Constant to control whether node_modules files should be excluded from the graph
@@ -325,6 +331,7 @@ const extractGraphUncached = async (
 	}
 
 	const imports: Edge[] = [];
+	const externalModules: ExternalModuleReference[] = [];
 	let processedFiles = 0;
 	let skippedImports = 0;
 	let erroredImports = 0;
@@ -419,6 +426,27 @@ const extractGraphUncached = async (
 							`Error resolving import "${module}" in ${normalizedSourceFileName}: ${importError}`
 						);
 					}
+				}
+
+				// Packages and built-ins are kept next to the graph, which only has edges
+				// between files, for the rules about external modules.
+				const externalModule = isProjectFile
+					? classifyExternalModule(
+							module,
+							[...resolvedModules.values()],
+							sourceCompilerOptions
+						)
+					: undefined;
+				if (externalModule !== undefined) {
+					externalModules.push({
+						source: normalizeWindowsPaths(normalizedSourceFileName),
+						...externalModule,
+						specifier: module,
+						importKinds: reference.importKinds,
+						typeOnly: isTypeOnlyReference(reference, sourceCompilerOptions),
+						line: reference.line,
+						column: reference.column,
+					});
 				}
 
 				if (resolvedModules.size === 0) {
@@ -553,5 +581,6 @@ const extractGraphUncached = async (
 	logger?.info(options?.logging, `  - Imports skipped: ${skippedImports}`);
 	logger?.info(options?.logging, `  - Import errors: ${erroredImports}`);
 
+	recordExternalModules(imports, { root: rootDir, references: externalModules });
 	return imports;
 };

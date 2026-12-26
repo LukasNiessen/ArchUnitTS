@@ -282,6 +282,85 @@ it('business layer should not depend on presentation', async () => {
 
 A file depends on every module it references: `import ... from './x'` and `import './x'` (`import type` included), re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file (see [Extended dependencies](#extended-dependencies)). Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
+### Transitive Dependencies
+
+```typescript
+it('the domain should not reach the database, not even through other files', async () => {
+  const rule = projectFiles()
+    .inFolder('src/domain/**')
+    .shouldNot()
+    .transitivelyDependOnFiles()
+    .inFolder('src/infra/**');
+  await expect(rule).toPassAsync();
+});
+```
+
+`dependOnFiles()` checks the files that a file references itself. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. Each violation is the shortest chain from a selected file to a forbidden one, one line per reference:
+
+```
+1. src/domain/order.ts:1:1 → src/shared/index.ts   import '../shared'
+   src/shared/index.ts:2:1 → src/infra/db.ts   export from '../infra/db'
+```
+
+A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains.
+
+### External Modules and package.json
+
+```typescript
+it('the UI should not use the database driver', async () => {
+  const rule = projectFiles()
+    .inFolder('src/ui/**')
+    .shouldNot()
+    .dependOnExternalModules()
+    .matching('kysely', 'pg');
+  await expect(rule).toPassAsync();
+});
+
+it('the domain should not use Node.js built-ins', async () => {
+  const rule = projectFiles()
+    .inFolder('src/domain/**')
+    .shouldNot()
+    .dependOnExternalModules()
+    .matching('node:*');
+  await expect(rule).toPassAsync();
+});
+
+it('the domain should use only a few packages', async () => {
+  const rule = projectFiles()
+    .inFolder('src/domain/**')
+    .should()
+    .dependOnExternalModules()
+    .matching('zod', 'date-fns');
+  await expect(rule).toPassAsync();
+});
+```
+
+An external module is an npm package, a workspace package used by its name, or a Node.js built-in. A pattern is matched against the package name (`'kysely'`, `'@nestjs/*'`) and against the import as written (`'lodash/fp'`). Built-ins are matched with and without `node:`: `'node:*'` matches `import 'fs'` and `import 'node:fs/promises'`, and `'fs'` matches both too. Path aliases from your tsconfig `paths` (`@app/*`) are files of your project, not external modules. With `shouldNot()`, the modules matching a pattern are forbidden; with `should()`, every other module is. A pattern that matches no module the project uses or a package.json lists fails the rule as an empty test, so a typo such as `'kyselyy'` does not pass silently.
+
+Two rules check imports against `package.json`:
+
+```typescript
+it('production code should not use devDependencies', async () => {
+  const rule = projectFiles()
+    .inFolder('src/**', { except: { withName: '*.spec.ts' } })
+    .shouldNot()
+    .dependOnExternalModules()
+    .thatAreDevDependencies();
+  await expect(rule).toPassAsync();
+});
+
+it('every package the code uses should be in package.json', async () => {
+  const rule = projectFiles()
+    .inFolder('src/**')
+    .shouldNot()
+    .dependOnExternalModules()
+    .thatAreUndeclared();
+  await expect(rule).toPassAsync();
+});
+```
+
+Each file is checked against the `package.json` closest to it, so in a monorepo every package uses its own. `thatAreDevDependencies()` forbids packages that are listed only in `devDependencies`. `thatAreUndeclared()` forbids packages that are listed nowhere (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`, `bundleDependencies`): such a package is installed today only because another package needs it. Imports of types only are fine for devDependencies, and for undeclared packages whose `@types` package is listed, as TypeScript removes them: `import type`, and `import { type A }` unless `verbatimModuleSyntax` keeps it. Node.js built-ins and imports of the package itself are always fine.
+
 ### Naming Conventions
 
 ```typescript
@@ -768,7 +847,7 @@ To go back to the import declarations only, for example to update step by step, 
 await expect(rule).toPassAsync({ extendedDependencies: false });
 ```
 
-The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules.
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, transitive and external module rules, cycles, slices and diagrams, and the coupling and distance metric rules.
 
 #### Referenced TypeScript config errors
 
