@@ -5,7 +5,8 @@ import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
 import { normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
-import { collectModuleReferences } from './module-references';
+import { collectModuleReferences, ModuleReference } from './module-references';
+import { scanSourceFiles } from './scan-source-files';
 import { CheckOptions, sharedLogger } from '..';
 
 // Constant to control whether node_modules files should be excluded from the graph
@@ -320,14 +321,24 @@ const extractGraphUncached = async (
 		...new Set(configContexts.flatMap((context) => context.parsedConfig.fileNames)),
 	];
 
-	logger?.debug(options?.logging, 'Creating TypeScript program');
-	const program = ts.createProgram({
-		rootNames: files,
-		options: parsedConfig,
-		host: compilerHost,
-	});
+	const referencesOf = (sourceFile: ts.SourceFile): ModuleReference[] => {
+		const isProjectFile = !sourceFile.fileName.includes('node_modules');
 
-	const sourceFiles = program.getSourceFiles();
+		// By default only top-level import declarations are dependencies. With
+		// extendedDependencies, project files are searched completely: re-exports,
+		// import-equals, dynamic imports, require() and inline type imports count too.
+		// Files outside the project (node_modules, TypeScript's lib files) always keep
+		// the cheap top-level import scan.
+		return collectModuleReferences(sourceFile, {
+			complete: isProjectFile && options?.extendedDependencies === true,
+		});
+	};
+
+	// The files of the TypeScript program with their references, collected while the
+	// program is created so that it never has to hold all syntax trees at once.
+	logger?.debug(options?.logging, 'Creating TypeScript program');
+	const sourceFiles = scanSourceFiles(files, parsedConfig, compilerHost, referencesOf);
+
 	logger?.info(
 		options?.logging,
 		`TypeScript program created with ${sourceFiles.length} source files`
@@ -358,7 +369,7 @@ const extractGraphUncached = async (
 
 	logger?.debug(options?.logging, 'Starting import analysis');
 
-	for (const sourceFile of program.getSourceFiles()) {
+	for (const sourceFile of sourceFiles) {
 		const isProjectFile = !sourceFile.fileName.includes('node_modules');
 		const sourceConfigs = configContexts.filter((context) =>
 			context.fileNames.has(normalizeFileIdentity(sourceFile.fileName))
@@ -376,16 +387,7 @@ const extractGraphUncached = async (
 			);
 		}
 
-		// By default only top-level import declarations are dependencies. With
-		// extendedDependencies, project files are searched completely: re-exports,
-		// import-equals, dynamic imports, require() and inline type imports count too.
-		// Files outside the project (node_modules, TypeScript's lib files) always keep
-		// the cheap top-level import scan.
-		const references = collectModuleReferences(sourceFile, {
-			complete: isProjectFile && options?.extendedDependencies === true,
-		});
-
-		for (const reference of references) {
+		for (const reference of sourceFile.references) {
 			try {
 				const normalizedSourceFileName = path.relative(
 					rootDir,
