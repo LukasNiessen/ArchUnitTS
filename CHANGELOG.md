@@ -1,3 +1,10 @@
+## [2.7.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.0...v2.7.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** compile globs with picomatch instead of minimatch 10 ([#147](https://github.com/LukasNiessen/ArchUnitTS/issues/147)) ([e1f4f60](https://github.com/LukasNiessen/ArchUnitTS/commit/e1f4f60a8853f16860f5957e62b48d65ce41449b))
+
 # [2.7.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.4...v2.7.0) (2026-12-27)
 
 
