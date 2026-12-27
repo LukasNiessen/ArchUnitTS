@@ -1,3 +1,10 @@
+# [2.7.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.4...v2.7.0) (2026-12-27)
+
+
+### Features
+
+* add junit xml architecture reports ([#130](https://github.com/LukasNiessen/ArchUnitTS/issues/130)) ([1bce1d8](https://github.com/LukasNiessen/ArchUnitTS/commit/1bce1d87d20fa42fb29b34ae72ca821aa26786ef))
+
 ## [2.6.4](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.3...v2.6.4) (2026-12-27)
 
 
