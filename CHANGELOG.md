@@ -1,3 +1,11 @@
+## [2.6.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.0...v2.6.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* index projected edges by label pair so projectEdges is linear ([e9b3000](https://github.com/LukasNiessen/ArchUnitTS/commit/e9b300045da63e6e3e68b3228e8803668bf30187))
+* **metrics:** resolve fields declared after methods ([9fbbe77](https://github.com/LukasNiessen/ArchUnitTS/commit/9fbbe77a0b465b67c2e6c47a408385a95891de98))
+
 # [2.6.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.5...v2.6.0) (2026-12-21)
 
 
