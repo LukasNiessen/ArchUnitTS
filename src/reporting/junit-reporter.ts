@@ -2,7 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Violation } from '../common/assertion';
 import { UserError } from '../common/error/errors';
-import { Checkable, CheckOptions } from '../common/fluentapi';
+import {
+	Checkable,
+	CheckOptions,
+	describeRule,
+	RuleDescription,
+} from '../common/fluentapi';
 import { ResultFactory } from '../testing/common/result-factory';
 import { ViolationFactory } from '../testing/common/violation-factory';
 
@@ -80,6 +85,14 @@ interface RegisteredRule {
 const DEFAULT_SUITE_NAME = 'ArchUnitTS';
 const DEFAULT_CLASSNAME = 'archunit';
 
+const ESC = String.fromCharCode(27);
+const BEL = String.fromCharCode(7);
+const CSI_ANSI_PATTERN = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]`, 'g');
+const OSC_ANSI_PATTERN = new RegExp(
+	`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`,
+	'g'
+);
+
 /**
  * Runs architecture rules and renders the outcome as JUnit XML.
  *
@@ -91,7 +104,7 @@ const DEFAULT_CLASSNAME = 'archunit';
  * await junitReport({ outputPath: 'reports/archunit-junit.xml' })
  *   .add(
  *     'services must not depend on controllers',
- *     files().inFolder('services').shouldNot().dependOnFiles().inFolder('controllers')
+ *     projectFiles().inFolder('services').shouldNot().dependOnFiles().inFolder('controllers')
  *   )
  *   .export();
  * ```
@@ -170,8 +183,8 @@ export class JunitReportBuilder {
 	 * Creates parent directories when they do not exist.
 	 */
 	public async export(outputPath?: string): Promise<JunitReportResult> {
-		const target = outputPath ?? this.options.outputPath;
-		if (!target || target.trim().length === 0) {
+		const target = (outputPath ?? this.options.outputPath)?.trim();
+		if (!target) {
 			throw new UserError('JUnit report output path must be set');
 		}
 
@@ -192,7 +205,9 @@ export class JunitReportBuilder {
 		const testCase = {
 			name: registered.name,
 			classname:
-				registered.classname ?? this.options.classname ?? DEFAULT_CLASSNAME,
+				registered.classname?.trim() ||
+				this.options.classname?.trim() ||
+				DEFAULT_CLASSNAME,
 		};
 
 		try {
@@ -203,14 +218,15 @@ export class JunitReportBuilder {
 				return { ...testCase, timeSeconds: elapsed, status: 'passed' };
 			}
 
-			const details = describeViolations(violations);
+			const rule = describeRule(registered.rule);
+			const described = describeViolations(violations, rule);
 			return {
 				...testCase,
 				timeSeconds: elapsed,
 				status: 'failed',
 				type: 'ArchitectureViolation',
-				message: firstLine(details),
-				details,
+				message: described.message,
+				details: described.details,
 			};
 		} catch (error) {
 			const described = describeError(error);
@@ -245,18 +261,31 @@ export function junitReport(options?: JunitReportOptions): JunitReportBuilder {
 	return new JunitReportBuilder(options);
 }
 
-function describeViolations(violations: Violation[]): string {
+function describeViolations(
+	violations: Violation[],
+	rule?: RuleDescription
+): { message: string; details: string } {
 	const testViolations = violations.map((violation) => {
-		const formatted = ViolationFactory.from(violation);
+		const formatted = ViolationFactory.from(violation, rule?.projectRoot);
 		const ownMessage = readViolationMessage(violation);
-		const message = stripAnsi(formatted.message);
+		const message = sanitizeXmlText(stripAnsi(formatted.message));
 		if (ownMessage && !message.includes(ownMessage)) {
 			return { ...formatted, message: `${message}\n${ownMessage}` };
 		}
 		return { ...formatted, message };
 	});
 
-	return stripAnsi(ResultFactory.result(false, testViolations).message());
+	const details = sanitizeXmlText(
+		stripAnsi(ResultFactory.result(false, testViolations, rule).message())
+	);
+	const firstViolation = firstNonEmptyLine(testViolations[0]?.message ?? '');
+	const message = firstViolation
+		? testViolations.length === 1
+			? firstViolation
+			: `${testViolations.length} violations (first: ${firstViolation})`
+		: (firstNonEmptyLine(details) ?? 'Architecture rule failed');
+
+	return { message, details };
 }
 
 function readViolationMessage(violation: Violation): string | undefined {
@@ -269,7 +298,7 @@ function readViolationMessage(violation: Violation): string | undefined {
 		return undefined;
 	}
 
-	const stripped = stripAnsi(message).trim();
+	const stripped = sanitizeXmlText(stripAnsi(message)).trim();
 	return stripped.length > 0 ? stripped : undefined;
 }
 
@@ -279,12 +308,13 @@ function describeError(error: unknown): {
 	details: string;
 } {
 	if (error instanceof Error) {
-		const message = stripAnsi(error.message) || error.name || 'Error';
-		const details = stripAnsi(error.stack || message);
+		const message =
+			sanitizeXmlText(stripAnsi(error.message)) || error.name || 'Error';
+		const details = sanitizeXmlText(stripAnsi(error.stack || message));
 		return { type: error.name || 'Error', message, details };
 	}
 
-	const message = stripAnsi(String(error));
+	const message = sanitizeXmlText(stripAnsi(String(error)));
 	return { type: 'Error', message, details: message };
 }
 
@@ -337,12 +367,12 @@ function renderTestCase(testCase: JunitTestCaseResult): string {
 }
 
 function wrapCdata(value: string): string {
-	const safe = value.replace(/]]>/g, ']]]]><![CDATA[>');
+	const safe = sanitizeXmlText(value).replace(/]]>/g, ']]]]><![CDATA[>');
 	return `<![CDATA[${safe}]]>`;
 }
 
 function escapeXml(value: string): string {
-	return value
+	return sanitizeXmlText(value)
 		.replace(/&/g, '&amp;')
 		.replace(/</g, '&lt;')
 		.replace(/>/g, '&gt;')
@@ -351,15 +381,34 @@ function escapeXml(value: string): string {
 }
 
 function stripAnsi(value: string): string {
-	return value.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
+	return value.replace(OSC_ANSI_PATTERN, '').replace(CSI_ANSI_PATTERN, '');
 }
 
-function firstLine(value: string): string {
-	const line = value
+/**
+ * Removes control characters that are illegal in XML 1.0 even inside CDATA sections,
+ * keeping tabs, line feeds, and carriage returns intact.
+ */
+function sanitizeXmlText(value: string): string {
+	let result = '';
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (
+			code === 0x09 ||
+			code === 0x0a ||
+			code === 0x0d ||
+			(code >= 0x20 && code !== 0xfffe && code !== 0xffff)
+		) {
+			result += value[i];
+		}
+	}
+	return result;
+}
+
+function firstNonEmptyLine(value: string): string | undefined {
+	return value
 		.split(/\r?\n/)
 		.map((entry) => entry.trim())
 		.find((entry) => entry.length > 0);
-	return line ?? 'Architecture rule failed';
 }
 
 function elapsedSeconds(startedAt: number): number {
