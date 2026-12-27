@@ -70,4 +70,52 @@ describe('field access receiver', () => {
 			])
 		);
 	});
+
+	it('counts static fields read through the class name during class extraction', () => {
+		const classes = extractClassInfo(tsConfig);
+		const counter = classes.find((c) => c.name === 'StaticCounter');
+
+		expect(counter).toBeDefined();
+		expect(
+			counter!.methods.find((m) => m.name === 'increment')!.accessedFields
+		).toEqual(['count']);
+		expect(
+			counter!.methods.find((m) => m.name === 'current')!.accessedFields
+		).toEqual(['count']);
+		expect(
+			counter!.fields.find((f) => f.name === 'count')!.accessedBy.sort()
+		).toEqual(['current', 'increment']);
+	});
+
+	it('counts static fields read through the class name during enhanced class extraction', async () => {
+		const fileResults = await extractEnhancedClassInfo(tsConfig);
+		const classes = fileResults.flatMap((result) => result.classes);
+		const counter = classes.find((c) => c.name === 'StaticCounter');
+
+		expect(counter).toBeDefined();
+		expect(
+			counter!.methods.find((m) => m.name === 'increment')!.accessedFields
+		).toEqual(['count']);
+		expect(
+			counter!.methods.find((m) => m.name === 'current')!.accessedFields
+		).toEqual(['count']);
+	});
+
+	it('calculates LCOM96b 0 for a static class that reads its field through the class name', async () => {
+		const violations = await metrics(tsConfig)
+			.lcom()
+			.lcom96b()
+			.shouldBeBelow(-1)
+			.check();
+
+		expect(violations).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					className: 'StaticCounter',
+					metricName: 'LCOM96b',
+					metricValue: 0,
+				}),
+			])
+		);
+	});
 });
