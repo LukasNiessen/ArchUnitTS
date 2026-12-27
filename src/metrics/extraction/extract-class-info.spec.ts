@@ -1,3 +1,5 @@
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { extractClassInfo, extractEnhancedClassInfo } from './extract-class-info';
 import { ClassInfo } from './interface';
@@ -99,9 +101,7 @@ describe('extractClassInfo', () => {
 	});
 
 	it('should throw for non-existent tsconfig', () => {
-		expect(() =>
-			extractClassInfo('/non/existent/tsconfig.json')
-		).toThrow();
+		expect(() => extractClassInfo('/non/existent/tsconfig.json')).toThrow();
 	});
 });
 
@@ -152,5 +152,39 @@ describe('class member extraction order', () => {
 			'get',
 			'inc',
 		]);
+	});
+});
+
+describe('anonymous class extraction', () => {
+	it('should extract anonymous default-exported classes in both extractors', async () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archunit-anon-'));
+		try {
+			const tsconfigPath = path.join(tmpDir, 'tsconfig.json');
+			fs.writeFileSync(
+				tsconfigPath,
+				JSON.stringify({
+					compilerOptions: { target: 'ES2020', module: 'commonjs' },
+				})
+			);
+			fs.writeFileSync(
+				path.join(tmpDir, 'anon-service.ts'),
+				'export default class {\n\ta = 1;\n\tb = 2;\n\tm1() { return this.a; }\n\tm2() { return this.b; }\n}\n'
+			);
+
+			const basicClasses = extractClassInfo(tsconfigPath);
+			expect(basicClasses).toHaveLength(1);
+			expect(basicClasses[0].name).toBe('default (anon-service)');
+			expect(basicClasses[0].fields).toHaveLength(2);
+			expect(basicClasses[0].methods).toHaveLength(2);
+
+			const enhancedResults = await extractEnhancedClassInfo(tsconfigPath);
+			const enhancedClasses = enhancedResults.flatMap((r) => r.classes);
+			expect(enhancedClasses).toHaveLength(1);
+			expect(enhancedClasses[0].name).toBe('default (anon-service)');
+			expect(enhancedClasses[0].fields).toHaveLength(2);
+			expect(enhancedClasses[0].methods).toHaveLength(2);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
 	});
 });

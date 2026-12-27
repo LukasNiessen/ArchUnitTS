@@ -234,6 +234,18 @@ export function extractClassInfo(
 	return classes;
 }
 
+function getClassName(node: ts.ClassDeclaration, filePath: string): string {
+	if (node.name) {
+		return node.name.text;
+	}
+	const isDefaultExport =
+		node.modifiers?.some(
+			(modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword
+		) ?? false;
+	const baseName = path.basename(filePath, path.extname(filePath));
+	return isDefaultExport ? `default (${baseName})` : `anonymous (${baseName})`;
+}
+
 function processSourceFile(
 	sourceFile: ts.SourceFile,
 	program: ts.Program,
@@ -249,9 +261,9 @@ function processSourceFile(
 
 	function visit(node: ts.Node): void {
 		// Find class declarations
-		if (ts.isClassDeclaration(node) && node.name) {
+		if (ts.isClassDeclaration(node)) {
 			classesFoundInFile++;
-			const className = node.name.text;
+			const className = getClassName(node, relativeFileName);
 			logger?.debug(options?.logging, `  Found class: ${className}`);
 
 			const classInfo: ClassInfo = {
@@ -451,8 +463,8 @@ function processSourceFileEnhanced(
 		}
 
 		// Find class declarations
-		if (ts.isClassDeclaration(node) && node.name) {
-			const className = node.name.text;
+		if (ts.isClassDeclaration(node)) {
+			const className = getClassName(node, sourceFile.fileName);
 			const isAbstract =
 				node.modifiers?.some(
 					(modifier) => modifier.kind === ts.SyntaxKind.AbstractKeyword
