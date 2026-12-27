@@ -7,7 +7,7 @@
 <p></p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![Build & tests](https://img.shields.io/github/actions/workflow/status/LukasNiessen/ArchUnitTS/integrate.yaml?branch=main&label=build%20%26%20tests)](https://github.com/LukasNiessen/ArchUnitTS/actions/workflows/integrate.yaml) [![GitHub stars](https://img.shields.io/github/stars/LukasNiessen/ArchUnitTS.svg)](https://github.com/LukasNiessen/ArchUnitTS)<br>
-[![npm downloads](https://img.shields.io/npm/dm/archunit.svg?color=007ec6)](https://www.npmjs.com/package/archunit) [![npm total downloads](https://img.shields.io/npm/dt/archunit.svg?label=total%20downloads&color=007ec6)](https://www.npmjs.com/package/archunit)
+[![npm downloads](https://img.shields.io/npm/dm/archunit.svg?color=007ec6)](https://www.npmjs.com/package/archunit) [![npm total downloads](https://img.shields.io/npm/dt/archunit.svg?label=total%20downloads&color=007ec6)](https://www.npmjs.com/package/archunit) [![Used by](https://img.shields.io/badge/used%20by-60%2B%20repositories-007ec6)](https://github.com/LukasNiessen/ArchUnitTS/network/dependents)
 
 </div>
 
@@ -337,7 +337,7 @@ Organizations whose public repositories use ArchUnitTS:
 - **Codesai**: [Codesai/practice_program_ts_audiense](https://github.com/Codesai/practice_program_ts_audiense)
 - **Chalmers Sångkör**: [chalmers-choir/csk-hub](https://github.com/chalmers-choir/csk-hub)
 - **Thruput**: [thruput-io/agents](https://github.com/thruput-io/agents)
-- …and many more.
+- …and [many more](https://github.com/LukasNiessen/ArchUnitTS/network/dependents).
 
 This list only covers public repositories. ArchUnitTS also has strong enterprise adoption in private codebases.
 
