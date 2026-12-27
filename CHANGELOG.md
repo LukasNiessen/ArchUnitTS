@@ -1,3 +1,11 @@
+## [2.6.4](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.3...v2.6.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **metrics:** count static fields read through the class name ([29649f8](https://github.com/LukasNiessen/ArchUnitTS/commit/29649f8941bceedcde8bb0829579edbebfb7e1df))
+* **metrics:** only count this-based field accesses in LCOM96b ([bfb7f91](https://github.com/LukasNiessen/ArchUnitTS/commit/bfb7f91b4c82cd3cfcaba744ec40aeb888992126))
+
 ## [2.6.3](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.2...v2.6.3) (2026-12-27)
 
 
