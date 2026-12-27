@@ -619,7 +619,8 @@ export class CustomFileCheckableCondition extends ArchRule implements Checkable 
 			this.condition,
 			this.message || 'Custom file condition failed',
 			this.isNegated || false,
-			options
+			options,
+			this.tsConfigFilePath
 		);
 
 		// Log violations if logging is enabled
