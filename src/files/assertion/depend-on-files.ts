@@ -38,15 +38,20 @@ export const gatherDependOnFileViolations = (
 		matchesAllPatterns(edge.targetLabel, subjectPatterns)
 	);
 	if (edgesInTarget.length === 0 && !allowEmptyTests) {
-		return [new EmptyTestViolation(subjectPatterns)];
+		return [
+			new EmptyTestViolation(subjectPatterns, undefined, false, 'dependencies'),
+		];
 	}
 
+	// Sets, not Array.includes: that searched both lists for every edge of the graph.
+	const isInSource = new Set(edgesInSource);
+	const isInTarget = new Set(edgesInTarget);
 	const violatingEdgesFilter = isNegated
 		? (edge: ProjectedEdge) => {
-				return edgesInSource.includes(edge) && edgesInTarget.includes(edge);
+				return isInSource.has(edge) && isInTarget.has(edge);
 			}
 		: (edge: ProjectedEdge) => {
-				return !edgesInSource.includes(edge) || !edgesInTarget.includes(edge);
+				return !isInSource.has(edge) || !isInTarget.has(edge);
 			};
 
 	return projectedEdges

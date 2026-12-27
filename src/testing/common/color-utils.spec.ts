@@ -1,3 +1,4 @@
+import tty from 'tty';
 import { ColorUtils } from './color-utils';
 
 describe('ColorUtils', () => {
@@ -11,6 +12,7 @@ describe('ColorUtils', () => {
 			// Clear environment variables that disable colors
 			delete process.env.NO_COLOR;
 			delete process.env.CI;
+			delete process.env.FORCE_COLOR;
 		});
 
 		afterEach(() => {
@@ -90,6 +92,63 @@ describe('ColorUtils', () => {
 	});
 
 	describe('color disabling', () => {
+		const saved = { ...process.env };
+
+		beforeEach(() => {
+			delete process.env.NO_COLOR;
+			delete process.env.CI;
+			delete process.env.FORCE_COLOR;
+			Object.defineProperty(process.stdout, 'isTTY', {
+				value: true,
+				configurable: true,
+			});
+		});
+
+		afterEach(() => {
+			process.env = { ...saved };
+		});
+
+		it('should keep colors when NO_COLOR is empty', () => {
+			process.env.NO_COLOR = '';
+			expect(ColorUtils.red('test')).toContain('\x1b[31m');
+		});
+
+		it('should force colors with FORCE_COLOR, even without a terminal or in CI', () => {
+			Object.defineProperty(process.stdout, 'isTTY', {
+				value: false,
+				configurable: true,
+			});
+			process.env.CI = 'true';
+			process.env.FORCE_COLOR = '1';
+			expect(ColorUtils.red('test')).toContain('\x1b[31m');
+		});
+
+		it.each(['0', 'false'])('should turn colors off with FORCE_COLOR=%s', (value) => {
+			process.env.FORCE_COLOR = value;
+			expect(ColorUtils.red('test')).toBe('test');
+		});
+
+		it('should let NO_COLOR win over FORCE_COLOR', () => {
+			process.env.NO_COLOR = '1';
+			process.env.FORCE_COLOR = '1';
+			expect(ColorUtils.red('test')).toBe('test');
+		});
+
+		it('should ask the file descriptor when the stream does not say', () => {
+			Object.defineProperty(process.stdout, 'isTTY', {
+				value: undefined,
+				configurable: true,
+			});
+			const isatty = jest.spyOn(tty, 'isatty');
+
+			isatty.mockReturnValue(false);
+			expect(ColorUtils.red('test')).toBe('test');
+			isatty.mockReturnValue(true);
+			expect(ColorUtils.red('test')).toContain('\x1b[31m');
+
+			isatty.mockRestore();
+		});
+
 		it('should disable colors when NO_COLOR is set', () => {
 			process.env.NO_COLOR = '1';
 			const result = ColorUtils.red('test');

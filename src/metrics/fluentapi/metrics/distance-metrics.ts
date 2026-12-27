@@ -1,4 +1,9 @@
-import { Checkable, CheckOptions } from '../../../common/fluentapi';
+import {
+	ArchRule,
+	Checkable,
+	CheckOptions,
+	describeThreshold,
+} from '../../../common/fluentapi';
 import { Violation, EmptyTestViolation } from '../../../common/assertion';
 import { sharedLogger } from '../../../common/util';
 import {
@@ -21,6 +26,33 @@ import {
 	matchesPatternClassInfo,
 	RegexFactory,
 } from '../../../common';
+
+/**
+ * A file whose distance metric value does not meet the threshold
+ */
+export class DistanceViolation implements Violation {
+	constructor(
+		readonly filePath: string,
+		readonly metric: string,
+		readonly metricValue: number,
+		readonly threshold: number,
+		readonly comparison: MetricComparison,
+		readonly message: string
+	) {}
+}
+
+/**
+ * A file that lies in the zone of pain or the zone of uselessness
+ */
+export class ZoneViolation implements Violation {
+	constructor(
+		readonly filePath: string,
+		readonly metric: 'zone-of-pain' | 'zone-of-uselessness',
+		readonly abstractness: number,
+		readonly instability: number,
+		readonly message: string
+	) {}
+}
 
 /**
  * Project summary for distance metrics
@@ -289,7 +321,7 @@ export class DistanceThresholdBuilder {
 /**
  * Final condition class implementing Checkable for distance metrics evaluation
  */
-export class DistanceCondition implements Checkable {
+export class DistanceCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly tsConfigFilePath: string | undefined,
 		readonly metric: DistanceMetric,
@@ -297,7 +329,13 @@ export class DistanceCondition implements Checkable {
 		readonly comparison: MetricComparison,
 		readonly targetFile?: string,
 		readonly targetFolder?: string
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeDistanceSelection(this.targetFile, this.targetFolder)} should have ${this.metric.name} ${describeThreshold(this.comparison, this.threshold)}`;
+	}
 
 	/**
 	 * Check if files violate the distance metric condition
@@ -349,9 +387,11 @@ export class DistanceCondition implements Checkable {
 		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
-				'enhanced class info'
+				undefined,
+				false,
+				'filesWithTypes'
 			);
-			sharedLogger.logViolation(emptyViolation.toString(), options?.logging);
+			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
 		}
@@ -393,14 +433,14 @@ export class DistanceCondition implements Checkable {
 			}
 
 			if (isViolation) {
-				const violation = {
-					message: `File ${result.filePath} has a ${this.metric.name} value of ${metricValue.toFixed(2)}, which violates the specified threshold of ${this.threshold} (expected is ${this.comparison})`,
-					filePath: result.filePath,
-					metric: this.metric.name,
+				const violation = new DistanceViolation(
+					result.filePath,
+					this.metric.name,
 					metricValue,
-					threshold: this.threshold,
-					comparison: this.comparison,
-				};
+					this.threshold,
+					this.comparison,
+					`File ${result.filePath} has a ${this.metric.name} value of ${metricValue.toFixed(2)}, which violates the specified threshold of ${this.threshold} (expected is ${this.comparison})`
+				);
 				violations.push(violation);
 				sharedLogger.logViolation(violation.message, options?.logging);
 			}
@@ -414,13 +454,19 @@ export class DistanceCondition implements Checkable {
 /**
  * Condition for checking if components are in architectural zones
  */
-export class ZoneCondition implements Checkable {
+export class ZoneCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly tsConfigFilePath: string | undefined,
 		readonly zoneType: 'zone-of-pain' | 'zone-of-uselessness',
 		readonly targetFile?: string,
 		readonly targetFolder?: string
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeDistanceSelection(this.targetFile, this.targetFolder)} should not be in the ${this.zoneType.replace(/-/g, ' ')}`;
+	}
 
 	/**
 	 * Check if files are in the specified architectural zone
@@ -472,9 +518,11 @@ export class ZoneCondition implements Checkable {
 		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
-				'enhanced class info'
+				undefined,
+				false,
+				'filesWithTypes'
 			);
-			sharedLogger.logViolation(emptyViolation.toString(), options?.logging);
+			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
 		}
@@ -514,13 +562,13 @@ export class ZoneCondition implements Checkable {
 			}
 
 			if (isViolation) {
-				const violation = {
-					message: `File ${result.filePath} is in the ${this.zoneType.replace(/-/g, ' ')} (A=${abstractnessValue.toFixed(2)}, I=${instabilityValue.toFixed(2)})`,
-					filePath: result.filePath,
-					metric: this.zoneType,
-					abstractness: abstractnessValue,
-					instability: instabilityValue,
-				};
+				const violation = new ZoneViolation(
+					result.filePath,
+					this.zoneType,
+					abstractnessValue,
+					instabilityValue,
+					`File ${result.filePath} is in the ${this.zoneType.replace(/-/g, ' ')} (A=${abstractnessValue.toFixed(2)}, I=${instabilityValue.toFixed(2)})`
+				);
 				violations.push(violation);
 				sharedLogger.logViolation(violation.message, options?.logging);
 			}
@@ -529,6 +577,21 @@ export class ZoneCondition implements Checkable {
 		sharedLogger.endCheck(ruleName, violations.length, options?.logging);
 		return violations;
 	}
+}
+
+/**
+ * The files a distance or zone rule checks, as a phrase. Like the check itself, it
+ * names only the target file or folder (a substring of the path); the filters of
+ * `metrics()` apply to `summary()` and `exportAsHTML()`, not to these rules.
+ */
+function describeDistanceSelection(targetFile?: string, targetFolder?: string): string {
+	if (targetFile) {
+		return `file '${targetFile}'`;
+	}
+	if (targetFolder) {
+		return `files in folder '${targetFolder}'`;
+	}
+	return 'files';
 }
 
 function matchesDistanceFilters(

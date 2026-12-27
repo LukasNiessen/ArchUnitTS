@@ -20,6 +20,15 @@ export interface CheckOptions {
 	 */
 	ignoreReferencedConfigErrors?: boolean;
 
+	/**
+	 * When true, also counts dependencies that are not written as an
+	 * `import ... from './x'` declaration: re-exports (`export ... from './x'`),
+	 * `import x = require('./x')`, lazy `import('./x')`, and `require('./x')` and
+	 * `import('./x').Type` anywhere in a file. Defaults to false, so that existing rules
+	 * keep their results.
+	 */
+	extendedDependencies?: boolean;
+
 	clearCache?: boolean;
 }
 

@@ -1,4 +1,4 @@
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { Checkable, CheckOptions, RULE_DESCRIPTION } from '../../common/fluentapi';
 import { ResultFactory } from '../common/result-factory';
 import { ViolationFactory } from '../common/violation-factory';
 import { jasmineMatcher } from './jasmine-adapter';
@@ -64,11 +64,14 @@ describe('jasmineMatcher', () => {
 
 			expect(mockCheckable.check).toHaveBeenCalled();
 			expect(mockViolationFactory.from).toHaveBeenCalledWith(
-				mockViolations[0]
+				mockViolations[0],
+				undefined
 			);
-			expect(mockResultFactory.result).toHaveBeenCalledWith(false, [
-				mockProcessedViolation,
-			]);
+			expect(mockResultFactory.result).toHaveBeenCalledWith(
+				false,
+				[mockProcessedViolation],
+				undefined
+			);
 			expect(result.pass).toBe(true);
 			expect(result.message).toBe('success');
 		});
@@ -100,8 +103,30 @@ describe('jasmineMatcher', () => {
 			expect(mockViolationFactory.from).toHaveBeenCalledTimes(2);
 			expect(mockResultFactory.result).toHaveBeenCalledWith(
 				false,
-				mockProcessedViolations
+				mockProcessedViolations,
+				undefined
 			);
+		});
+
+		it('should pass the rule description of a built-in rule to ResultFactory', async () => {
+			const description = {
+				rule: "files in folder 'src/ui' should not depend on files in folder 'src/db'",
+				reason: 'UI code goes through services',
+				compiledPatterns: [],
+			};
+			const describedCheckable = {
+				check: jest.fn().mockResolvedValue([]),
+				[RULE_DESCRIPTION]: () => description,
+			};
+			mockResultFactory.result.mockReturnValue({
+				pass: true,
+				message: jest.fn().mockReturnValue('passed'),
+			});
+
+			const matcher = jasmineMatcher.toPassAsync();
+			await matcher.compare(describedCheckable);
+
+			expect(mockResultFactory.result).toHaveBeenCalledWith(false, [], description);
 		});
 
 		it('should pass CheckOptions to checkable.check', async () => {

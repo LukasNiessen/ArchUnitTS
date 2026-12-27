@@ -1,3 +1,5 @@
+import tty from 'tty';
+
 /**
  * ANSI color codes for terminal output formatting
  * Inspired by popular testing frameworks like Jest, Mocha, and Vitest
@@ -23,21 +25,42 @@ export class ColorUtils {
 	private static readonly BG_GREEN = '\x1b[42m';
 
 	/**
-	 * Check if colors should be disabled (CI environments, non-TTY, etc.)
+	 * Colors are for terminals only. In this order:
+	 * - `NO_COLOR` set to a non-empty value turns colors off
+	 * - `FORCE_COLOR` turns them on, unless it is `0` or `false` (then off)
+	 * - `CI=true` turns them off
+	 * - otherwise colors are on when standard output is a terminal
+	 *
+	 * Output that a program reads (a coding agent running the tests, a log file)
+	 * therefore stays free of escape codes.
 	 */
 	private static get shouldUseColors(): boolean {
-		// Check for common environment variables that indicate no color support
-		if (process.env.NO_COLOR || process.env.CI === 'true') {
+		const env = process.env;
+		if (env.NO_COLOR) {
 			return false;
 		}
-
-		// Check if stdout is a TTY (terminal)
-		if (process.stdout && typeof process.stdout.isTTY === 'boolean') {
-			return process.stdout.isTTY;
+		if (env.FORCE_COLOR !== undefined) {
+			const force = env.FORCE_COLOR.trim().toLowerCase();
+			return force !== '0' && force !== 'false';
 		}
+		if (env.CI === 'true') {
+			return false;
+		}
+		return this.isTerminal();
+	}
 
-		// Default to true for better developer experience
-		return true;
+	private static isTerminal(): boolean {
+		const stdout = process.stdout;
+		if (stdout && typeof stdout.isTTY === 'boolean') {
+			return stdout.isTTY;
+		}
+		// Some test environments (Jest's, for one) hide `isTTY` on the stream,
+		// so ask about the file descriptor itself.
+		try {
+			return tty.isatty(1);
+		} catch {
+			return false;
+		}
 	}
 
 	/**

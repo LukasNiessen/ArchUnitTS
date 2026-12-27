@@ -1,127 +1,127 @@
-import { NumberNode, NumberEdge } from './model';
-import { CycleUtils } from './cycle-utils';
-
-interface BlockedBy {
-	blocked: NumberNode;
-	by: NumberNode;
-}
+import { NumberEdge } from './model';
 
 /**
- * See:
- * https://www.youtube.com/watch?v=johyrWospv0
+ * Finds all simple cycles of a directed graph with Johnson's algorithm
+ * (D. B. Johnson, "Finding all the elementary circuits of a directed graph", 1975).
+ *
+ * Cycles are found per start node, in the order in which nodes first appear in the
+ * edges; each start node is removed from the graph once its cycles are found. Both the
+ * search and the unblocking use explicit stacks instead of recursion, so long paths
+ * cannot overflow the call stack. See also: https://www.youtube.com/watch?v=johyrWospv0
  */
 export class JohnsonsAPSP {
-	private blocked: NumberNode[] = [];
-	private stack: NumberNode[] = [];
-	private blockedMap: BlockedBy[] = [];
-	private graph: NumberNode[] = [];
-	private start: NumberNode | null = null;
-	private cycles: Array<NumberEdge[]> = [];
-
 	public findSimpleCycles(edges: NumberEdge[]): Array<NumberEdge[]> {
-		this.init(edges);
-		this.graph.forEach((node) => {
-			this.start = node;
-			this.stack.push(node);
-			this.blocked.push(node);
-			this.exploreNeighbours(node);
-			this.removeFromGraph(node);
-		});
-		return this.cycles;
+		const adjacency = new Map<number, number[]>();
+		const addNode = (node: number): number[] => {
+			let neighbours = adjacency.get(node);
+			if (!neighbours) {
+				neighbours = [];
+				adjacency.set(node, neighbours);
+			}
+			return neighbours;
+		};
+		for (const edge of edges) {
+			const neighbours = addNode(edge.from);
+			addNode(edge.to);
+			if (!neighbours.includes(edge.to)) {
+				neighbours.push(edge.to);
+			}
+		}
+
+		const cycles: Array<NumberEdge[]> = [];
+		const removed = new Set<number>();
+		for (const start of adjacency.keys()) {
+			this.collectCyclesThrough(start, adjacency, removed, cycles);
+			removed.add(start);
+		}
+		return cycles;
 	}
 
-	private exploreNeighbours(currentNode: NumberNode) {
-		CycleUtils.getOutgoingNeighbours(currentNode, this.graph).forEach((neighbour) => {
-			if (this.foundCycle(neighbour)) {
-				this.cycles.push(this.buildCycle());
+	/**
+	 * Johnson's `circuit(start)`: every simple cycle through `start` that avoids the
+	 * removed nodes.
+	 */
+	private collectCyclesThrough(
+		start: number,
+		adjacency: Map<number, number[]>,
+		removed: Set<number>,
+		cycles: Array<NumberEdge[]>
+	): void {
+		const blocked = new Set<number>([start]);
+		// blockedBy.get(w): the nodes to unblock once w is unblocked (Johnson's B lists)
+		const blockedBy = new Map<number, Set<number>>();
+		const path: number[] = [start];
+		const frames: { node: number; next: number; foundCycle: boolean }[] = [
+			{ node: start, next: 0, foundCycle: false },
+		];
+
+		const unblock = (node: number): void => {
+			const pending = [node];
+			for (
+				let current = pending.pop();
+				current !== undefined;
+				current = pending.pop()
+			) {
+				if (!blocked.delete(current)) {
+					continue;
+				}
+				const waiting = blockedBy.get(current);
+				if (waiting) {
+					blockedBy.delete(current);
+					waiting.forEach((other) => pending.push(other));
+				}
 			}
-			if (!this.isBlocked(neighbour)) {
-				this.stack.push(neighbour);
-				this.blocked.push(neighbour);
-				this.exploreNeighbours(neighbour);
+		};
+
+		while (frames.length > 0) {
+			const frame = frames[frames.length - 1];
+			const neighbours = adjacency.get(frame.node) ?? [];
+
+			if (frame.next < neighbours.length) {
+				const neighbour = neighbours[frame.next++];
+				if (removed.has(neighbour)) {
+					continue;
+				}
+				if (neighbour === start) {
+					cycles.push(this.toCycle(path));
+					frame.foundCycle = true;
+				} else if (!blocked.has(neighbour)) {
+					blocked.add(neighbour);
+					path.push(neighbour);
+					frames.push({ node: neighbour, next: 0, foundCycle: false });
+				}
+				continue;
 			}
-		});
-		this.stack.pop();
-		if (this.isPartOfCurrentStartCycle(currentNode)) {
-			this.unblock(currentNode);
-		} else {
-			CycleUtils.getOutgoingNeighbours(currentNode, this.graph).forEach(
-				(neighbour) => {
-					if (this.isBlocked(neighbour)) {
-						this.blockedMap.push({ blocked: currentNode, by: neighbour });
+
+			// All neighbours of frame.node are explored.
+			frames.pop();
+			path.pop();
+			if (frame.foundCycle) {
+				unblock(frame.node);
+				if (frames.length > 0) {
+					frames[frames.length - 1].foundCycle = true;
+				}
+			} else {
+				for (const neighbour of neighbours) {
+					if (removed.has(neighbour)) {
+						continue;
 					}
+					let waiting = blockedBy.get(neighbour);
+					if (!waiting) {
+						waiting = new Set<number>();
+						blockedBy.set(neighbour, waiting);
+					}
+					waiting.add(frame.node);
 				}
-			);
-		}
-	}
-
-	private unblock(node: NumberNode) {
-		this.blocked = this.blocked.filter((x) => x !== node);
-		const toRemove: BlockedBy[] = [];
-		this.blockedMap.forEach((blocker) => {
-			if (blocker.by === node) {
-				this.unblock(blocker.blocked);
-				toRemove.push(blocker);
 			}
-		});
-		this.blockedMap = this.blockedMap.filter((x) => !toRemove.includes(x));
-	}
-
-	private isPartOfCurrentStartCycle(currentNode: NumberNode): boolean {
-		if (!this.start) {
-			return false;
 		}
-		return (
-			this.cycles.filter(
-				(x) =>
-					x[0].from === this.start!.node &&
-					x.find((y) => y.from === currentNode.node)
-			).length > 0
-		);
 	}
 
-	private init(edges: NumberEdge[]) {
-		this.blocked = [];
-		this.stack = [];
-		this.blockedMap = [];
-		this.graph = CycleUtils.transformEdgeData(edges);
-		this.cycles = [];
-	}
-
-	private isBlocked(child: NumberNode) {
-		return this.blocked.indexOf(child) !== -1;
-	}
-
-	private removeFromGraph(toRemove: NumberNode) {
-		this.graph.forEach((node) => {
-			node.incoming = node.incoming.filter(
-				(x) => x.from !== toRemove.node && x.to !== toRemove.node
-			);
-			node.outgoing = node.outgoing.filter(
-				(x) => x.from !== toRemove.node && x.to !== toRemove.node
-			);
-		});
-	}
-
-	private foundCycle(currentNode: NumberNode) {
-		return currentNode === this.start;
-	}
-
-	private buildCycle(): NumberEdge[] {
-		const cycleEdges: NumberEdge[] = [];
-		this.stack
-			.map((x) => x.node)
-			.forEach((id, i) => {
-				cycleEdges.push({ from: id, to: -1 });
-				if (i >= 1) {
-					cycleEdges[i - 1].to = id;
-				}
-			});
-		if (this.start) {
-			// Add null check.
-			cycleEdges[cycleEdges.length - 1].to = this.start.node;
-		}
-
-		return cycleEdges;
+	/** The edges of the cycle that runs along `path` and back to its first node. */
+	private toCycle(path: number[]): NumberEdge[] {
+		return path.map((node, i) => ({
+			from: node,
+			to: path[(i + 1) % path.length],
+		}));
 	}
 }

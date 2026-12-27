@@ -1,3 +1,26 @@
+## [2.6.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.1...v2.6.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **vitest:** support matcher types in Vitest 4 and 5 ([#119](https://github.com/LukasNiessen/ArchUnitTS/issues/119)) ([15ea755](https://github.com/LukasNiessen/ArchUnitTS/commit/15ea7553736c74be1af000c0f36962cbe41dd28d))
+
+## [2.6.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.0...v2.6.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* index projected edges by label pair so projectEdges is linear ([e9b3000](https://github.com/LukasNiessen/ArchUnitTS/commit/e9b300045da63e6e3e68b3228e8803668bf30187))
+* **metrics:** resolve fields declared after methods ([9fbbe77](https://github.com/LukasNiessen/ArchUnitTS/commit/9fbbe77a0b465b67c2e6c47a408385a95891de98))
+
+# [2.6.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.5...v2.6.0) (2026-12-21)
+
+
+### Features
+
+* explain failing architecture rules to people and coding agents ([46404a9](https://github.com/LukasNiessen/ArchUnitTS/commit/46404a91eae0dc7d9aa1c757f81df00ba6979588))
+* make the new dependency kinds opt-in with extendedDependencies ([6e6d3af](https://github.com/LukasNiessen/ArchUnitTS/commit/6e6d3afd76177f8bad998678781f31687ba07e32))
+
 ## [2.5.5](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.4...v2.5.5) (2026-11-13)
 
 

@@ -1,5 +1,5 @@
 import { ProjectedEdge } from '../../common/projection/project-edges';
-import { projectCycles } from '../../common/projection/project-cycles';
+import { projectShortestCycles } from '../../common/projection/project-cycles';
 import { Violation } from '../../common/assertion/violation';
 import { sharedLogger } from '../../common/util/logger';
 import { CheckOptions } from '../../common/fluentapi/checkable';
@@ -49,7 +49,10 @@ export const gatherCycleViolations = (
 		)
 	);
 
-	const projectedCycles = projectCycles(filteredEdges);
+	// One violation per distinct shortest cycle through a file: listing every simple
+	// cycle could mean hundreds of overlapping cycles (or a very long run) for a few
+	// barrel imports, while these still show every file that is on a cycle.
+	const projectedCycles = projectShortestCycles(filteredEdges);
 
 	return projectedCycles.map((cycle) => new ViolatingCycle(cycle));
 };

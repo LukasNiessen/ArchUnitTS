@@ -20,6 +20,29 @@ export function getPatternString(pattern: RegExp): string {
 	return result;
 }
 
+/**
+ * A pattern as it was written in the rule, for messages: glob and path strings in
+ * single quotes, regular expressions as `/source/flags`.
+ */
+export function writtenPattern(pattern: Filter | Pattern): string {
+	if (typeof pattern === 'string') {
+		return `'${pattern}'`;
+	}
+	if (pattern instanceof RegExp) {
+		return pattern.toString();
+	}
+	return pattern.pattern !== undefined
+		? writtenPattern(pattern.pattern)
+		: pattern.regExp.toString();
+}
+
+/**
+ * The patterns of several filters as written, e.g. `'src/**' and '*.ts'`.
+ */
+export function writtenPatterns(filters: readonly (Filter | string)[]): string {
+	return filters.map((filter) => writtenPattern(filter)).join(' and ');
+}
+
 export class RegexFactory {
 	private static escapeRegex(str: string): string {
 		return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); //.replace('/', '\\/');
@@ -68,6 +91,8 @@ export class RegexFactory {
 			options: {
 				target,
 			},
+			pattern,
+			compiledFromGlob: typeof pattern === 'string',
 		};
 	}
 
@@ -163,6 +188,8 @@ export class RegexFactory {
 			options: {
 				target: 'path',
 			},
+			pattern: filePath,
+			compiledFromGlob: false,
 		};
 	}
 }

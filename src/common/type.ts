@@ -48,4 +48,11 @@ export type Filter = {
 	regExp: RegExp;
 	options: PatternMatchingOptions;
 	exclusions?: Filter[];
+	/**
+	 * The pattern as it was written in the rule (a glob or path string, or a regex).
+	 * Only used to describe the rule in failure messages; matching always uses `regExp`.
+	 */
+	pattern?: Pattern;
+	/** True when `regExp` was compiled from the glob string in `pattern`. */
+	compiledFromGlob?: boolean;
 };

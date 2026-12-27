@@ -1,5 +1,13 @@
 import { Violation } from '../../../common/assertion';
-import { Checkable, CheckOptions } from '../../../common/fluentapi';
+import {
+	ArchRule,
+	Checkable,
+	CheckOptions,
+	CompiledPattern,
+	compiledGlobs,
+	describeSelection,
+	describeThreshold,
+} from '../../../common/fluentapi';
 import { sharedLogger } from '../../../common/util';
 import { gatherMetricViolations } from '../../assertion';
 import {
@@ -256,13 +264,23 @@ export class LCOMThresholdBuilder {
 /**
  * Final condition class implementing Checkable for metrics evaluation
  */
-export class MetricCondition implements Checkable {
+export class MetricCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly metricsBuilder: MetricsBuilder,
 		readonly metric: Metric,
 		readonly threshold: number,
 		readonly comparison: MetricComparison
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeSelection('classes', this.metricsBuilder.getFiltersAsFilterArray())} should have ${this.metric.name} ${describeThreshold(this.comparison, this.threshold)}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.metricsBuilder.getFiltersAsFilterArray());
+	}
 
 	/**
 	 * Check if classes violate the metric condition

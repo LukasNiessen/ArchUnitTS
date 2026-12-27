@@ -3,7 +3,15 @@ import { DistanceMetricsBuilder } from './distance-metrics';
 import { LCOMMetricsBuilder } from './lcom-metrics';
 import { CountMetricsBuilder } from './count-metrics';
 import { MetricComparison } from '../types';
-import { Checkable, CheckOptions } from '../../../common/fluentapi';
+import {
+	ArchRule,
+	Checkable,
+	CheckOptions,
+	CompiledPattern,
+	compiledGlobs,
+	describeSelection,
+	describeThreshold,
+} from '../../../common/fluentapi';
 import { Violation, EmptyTestViolation } from '../../../common/assertion';
 import { sharedLogger } from '../../../common/util';
 import { Filter, Pattern, PatternOptions, RegexFactory } from '../../../common';
@@ -255,7 +263,7 @@ export class CustomMetricsBuilder {
 /**
  * Builder for custom metric threshold-based conditions
  */
-export class CustomMetricThresholdBuilder implements Checkable {
+export class CustomMetricThresholdBuilder extends ArchRule implements Checkable {
 	constructor(
 		readonly metricsBuilder: MetricsBuilder,
 		readonly metricName: string,
@@ -263,7 +271,17 @@ export class CustomMetricThresholdBuilder implements Checkable {
 		readonly calculation: CustomMetricCalculation,
 		readonly threshold: number,
 		readonly comparison: MetricComparison
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeSelection('classes', this.metricsBuilder.getFiltersAsFilterArray())} should have ${this.metricName} ${describeThreshold(this.comparison, this.threshold)}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.metricsBuilder.getFiltersAsFilterArray());
+	}
 
 	async check(options?: CheckOptions): Promise<Violation[]> {
 		const ruleName = `${this.metricName} custom metric threshold check (${this.comparison} ${this.threshold})`;
@@ -299,9 +317,11 @@ export class CustomMetricThresholdBuilder implements Checkable {
 		if (filteredClasses.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				this.metricsBuilder.getFiltersAsFilterArray(),
-				'extracted classes'
+				undefined,
+				false,
+				'classes'
 			);
-			sharedLogger.logViolation(emptyViolation.toString(), options?.logging);
+			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
 		}
@@ -378,14 +398,24 @@ export class CustomMetricThresholdBuilder implements Checkable {
 /**
  * Builder for custom metric assertion-based conditions
  */
-export class CustomMetricCondition implements Checkable {
+export class CustomMetricCondition extends ArchRule implements Checkable {
 	constructor(
 		readonly metricsBuilder: MetricsBuilder,
 		readonly metricName: string,
 		readonly metricDescription: string,
 		readonly calculation: CustomMetricCalculation,
 		readonly assertion: CustomMetricAssertion
-	) {}
+	) {
+		super();
+	}
+
+	protected describeRule(): string {
+		return `${describeSelection('classes', this.metricsBuilder.getFiltersAsFilterArray())} should satisfy the custom assertion on ${this.metricName}`;
+	}
+
+	protected compiledPatterns(): CompiledPattern[] {
+		return compiledGlobs(this.metricsBuilder.getFiltersAsFilterArray());
+	}
 
 	async check(options?: CheckOptions): Promise<Violation[]> {
 		const ruleName = `${this.metricName} custom metric assertion check`;
@@ -421,9 +451,11 @@ export class CustomMetricCondition implements Checkable {
 		if (filteredClasses.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				this.metricsBuilder.getFiltersAsFilterArray(),
-				'extracted classes'
+				undefined,
+				false,
+				'classes'
 			);
-			sharedLogger.logViolation(emptyViolation.toString(), options?.logging);
+			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
 		}

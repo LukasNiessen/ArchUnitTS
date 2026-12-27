@@ -13,11 +13,13 @@
 
 Enforce architecture rules in TypeScript and JavaScript projects. Check for dependency directions, detect circular dependencies, enforce coding standards and much more. Integrates with every testing framework. Very simple setup and pipeline integration.
 
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
+
 The #1 architecture testing library for TypeScript, measured by downloads.
 
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
-[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Features](#-features) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
+[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Used By](#-used-by) • [Features](#-features) • [Agent Native](#-agent-native) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
 
 ## ⚡ 5 min Quickstart
 
@@ -48,7 +50,8 @@ it('presentation layer should not depend on database layer', async () => {
     .inFolder('src/presentation/**')
     .shouldNot()
     .dependOnFiles()
-    .inFolder('src/database/**');
+    .inFolder('src/database/**')
+    .because('the presentation layer reaches the database only through services');
 
   await expect(rule).toPassAsync();
 });
@@ -65,6 +68,8 @@ it('business layer should not depend on database layer', async () => {
 
 // More layers ...
 ```
+
+`.because()` is optional. It says why a rule exists, and the reason is printed with every failure of the rule.
 
 Lastly we ensure that some code metric rules are met.
 
@@ -167,6 +172,50 @@ On GitHub Actions, upload the same file as an artifact:
     path: reports/
 ```
 
+## 🤖 Agent Native
+
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's code, and they run the test suite while they work. ArchUnitTS is built for them as much as for people: when a rule fails, the message says which rule broke, why it exists and which line to change, so an agent fixes its design instead of the rule. People and agents get the same output, so there is no agent mode to configure.
+
+### What It Means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the reason you gave with `.because()`. For an agent, that is often the only explanation of the rule it ever sees.
+- **The line to change.** Each violation is printed as `file:line:col` with the import as written, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate design decisions, so the fix is usually in the code, and that loosening a rule just to get the tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule whose patterns match no files fails as an empty test, says why, and ends with the opt-out, `{ allowEmptyTests: true }`. A typo cannot turn a rule into a permanent green.
+- **No way around through barrels.** With `extendedDependencies: true`, re-exports, `import()` and `require()` count as dependencies too, so a forbidden import cannot hide behind a barrel file.
+- **Plain text for machines.** Colors appear only in a terminal, and `NO_COLOR` and `FORCE_COLOR` are respected, so agents and CI logs get text without escape codes.
+
+See [Informative Error Messages](#-informative-error-messages) for a complete failure.
+
+### What Our Study Found
+
+We tested this in a pre-registered experiment, [_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf). Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and without ArchUnitTS tests, and with and without the rules written in `AGENTS.md`. The [study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in 6 of 96 tickets (6.3%). With ArchUnitTS tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their design before finishing. No violation reached CI, and no agent weakened, skipped or worked around a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent reads, skips or forgets.
+
+The study used ArchUnitTS 2.5.5. Its recommendations for the failure output were to give the rule's reason, point to the offending import and its line, see re-exports and dynamic imports, and drop color codes. Those are the features above, released in 2.6.0.
+
+### Why It Matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents now make many of those changes, fast and often without a person reading every line. In the study, no later ticket ever removed a violation once it was in. Research also shows that when agents cannot pass a test, they often edit or game it instead ([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like just such an obstacle. The failure message decides which way it goes: an agent that sees the rule, the reason and the exact line fixes the code.
+
+### Telling Your Agent About the Rules
+
+To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
+
+```markdown
+## Architecture rules
+
+- Architecture tests (ArchUnitTS) in `test/architecture.spec.ts` record deliberate design decisions, such as which folders may depend on which. They run with the normal test suite (`npm test`).
+- If one fails, change the code to satisfy it. Change, skip or loosen a rule only if your task includes that.
+```
+
+Adapt the path and the command to your project. Give your rules a reason with `.because()`: whoever fixes a violation, person or agent, then sees why the rule exists.
+
 ## 🚐 Setup 
 
 Installation:
@@ -267,6 +316,33 @@ Here are a few repositories with fully functioning examples that use ArchUnitTS 
 - **[Jest Example](https://github.com/LukasNiessen/ArchUnitTS-Jest-Example)**: Full Jest integration examples
 - **[Jasmine Example](https://github.com/LukasNiessen/ArchUnitTS-Jasmine-Example)**: Jasmine testing framework integration
 
+## 🏢 Used By
+
+Organizations whose public repositories use ArchUnitTS:
+
+- **Neo4j Labs**: [neo4j-labs/nams-plugins](https://github.com/neo4j-labs/nams-plugins)
+- **Intealth**: [intealth-mda/axc](https://github.com/intealth-mda/axc)
+- **The Australian Greens**: [australiangreens/ag-arch-rules](https://github.com/australiangreens/ag-arch-rules), [australiangreens/ag-internal-components](https://github.com/australiangreens/ag-internal-components)
+- **agridata.ch**: [agridata-ch/frontend](https://github.com/agridata-ch/frontend)
+- **IT'IS Foundation**: [ITISFoundation/mmux_vite](https://github.com/ITISFoundation/mmux_vite)
+- **Quix**: [quix-it/quix-quang](https://github.com/quix-it/quix-quang)
+- **Stackable**: [stackabletech/cockpit](https://github.com/stackabletech/cockpit)
+- **Network Perspective**: [Network-Perspective/OpenShrike](https://github.com/Network-Perspective/OpenShrike)
+- **Miragon**: [Miragon/egon-core](https://github.com/Miragon/egon-core)
+- **Simnova (CellixJS)**: [CellixJs/cellixjs](https://github.com/CellixJs/cellixjs)
+- **Civic Tech DC**: [civictechdc/votecatcher](https://github.com/civictechdc/votecatcher)
+- **Ferni AI**: [ferni-ai/voiceai](https://github.com/ferni-ai/voiceai)
+- **Missionary TECH Team**: [techteam25/JobPostings](https://github.com/techteam25/JobPostings)
+- **Cloud Native Aix-Marseille**: [cloud-native-aixmarseille/meetup-event-automation](https://github.com/cloud-native-aixmarseille/meetup-event-automation)
+- **Codesai**: [Codesai/practice_program_ts_audiense](https://github.com/Codesai/practice_program_ts_audiense)
+- **Chalmers Sångkör**: [chalmers-choir/csk-hub](https://github.com/chalmers-choir/csk-hub)
+- **Thruput**: [thruput-io/agents](https://github.com/thruput-io/agents)
+- …and many more.
+
+This list only covers public repositories. ArchUnitTS also has strong enterprise adoption in private codebases.
+
+_Compiled in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
+
 ## 🐣 Features
 
 This is an overview of what you can do with ArchUnitTS.
@@ -279,6 +355,8 @@ it('services should be free of cycles', async () => {
   await expect(rule).toPassAsync();
 });
 ```
+
+A failing cycle rule lists the shortest cycle through each file that is part of a cycle, with the import behind every step. A few imports of a barrel file (`index.ts`) can create hundreds of overlapping cycles, so not every possible cycle is listed. Fix the listed ones and run the rule again.
 
 ### Layer Dependencies
 
@@ -301,6 +379,8 @@ it('business layer should not depend on presentation', async () => {
   await expect(rule).toPassAsync();
 });
 ```
+
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name (`import type` included), as in earlier versions. Other references count only when you opt in with `{ extendedDependencies: true }` (see [Extended dependencies](#extended-dependencies)): re-exports such as barrel files (`export * from './x'`), `import x = require('./x')`, and `import('./x')`, `require('./x')` and `import('./x').Type` anywhere in the file. Only paths written as plain strings can be followed, so `import(someVariable)` is not seen.
 
 ### Naming Conventions
 
@@ -699,7 +779,8 @@ await expect(rule).toPassAsync(options);
 ```
 
 Here `options` can be used to enable logging, disable caching, allow empty tests,
-or opt into best-effort extraction when a referenced TypeScript config is broken.
+count dependencies that are not import declarations, or opt into best-effort
+extraction when a referenced TypeScript config is broken.
 
 ```javascript
 {
@@ -710,6 +791,8 @@ or opt into best-effort extraction when a referenced TypeScript config is broken
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
+  // also count re-exports, import x = require(), and import(), require() and import('./x').Type anywhere in a file as dependencies
+  extendedDependencies: true,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
   clearCache: true // reading nodes, imports etc is normally cached,
@@ -795,10 +878,26 @@ interface CheckOptions {
     level: 'debug' | 'info' | 'warn' | 'error';
   };
   allowEmptyTests?: boolean; // Default: false
+  extendedDependencies?: boolean; // Default: false
   ignoreReferencedConfigErrors?: boolean; // Default: false
   clearCache?: boolean; // Default: false
 }
 ```
+
+#### Extended dependencies
+
+By default, a file depends on what its `import ... from './x'` and `import './x'` declarations name, as in all earlier versions. With `extendedDependencies: true`, these count as dependencies too:
+
+- re-exports, such as barrel files: `export * from './x'`, `export { a } from './x'`
+- `import x = require('./x')`
+- `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
+- inline type references: `import('./x').Type`
+
+```typescript
+await expect(rule).toPassAsync({ extendedDependencies: true });
+```
+
+The option applies to every rule you pass it to that looks at dependencies: file dependency rules, cycles, slices and diagrams, and the coupling and distance metric rules. It is off by default because it can make rules that pass today fail, for example when a cycle closes through a lazy `import()`.
 
 #### Referenced TypeScript config errors
 
@@ -1381,7 +1480,25 @@ Use **eslint-plugin-import** if you want immediate feedback on import/export iss
 
 ## 📢 Informative Error Messages
 
-When tests fail, you get helpful, colorful output with clickable file paths.
+When a rule fails, the message says which rule failed, why it exists and where each violation is, as `file:line:col`:
+
+```
+Architecture rule failed with 2 violations
+
+Rule:     files in folder 'src/presentation/**' should not depend on files in folder 'src/database/**'
+Because:  the presentation layer reaches the database only through services
+Compiled: 'src/presentation/**' = /^src\/presentation(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+          'src/database/**' = /^src\/database(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+
+1. src/presentation/orders.ts:1:1 → src/database/db.ts   import '../database/db'
+2. src/presentation/users.ts:2:1 → src/database/users.ts   import type '../database/users'
+
+Architecture rules record deliberate design decisions, so usually the right fix is to change the code. Edit, skip or loosen this rule only if your task includes that, or if you are sure the rule itself is wrong or outdated. Changing or working around a rule just to make the tests pass or to get unblocked is never the right fix.
+```
+
+Patterns appear as you wrote them. `Compiled:` shows the regular expressions your globs were compiled to, which helps when a pattern does not match what you expect.
+
+Colors are used only when the output goes to a terminal. `NO_COLOR` turns them off, `FORCE_COLOR` turns them on (`FORCE_COLOR=0` turns them off), and `CI=true` turns them off. Logs and coding agents therefore get plain text.
 
 https://github.com/user-attachments/assets/04b26afb-53e9-4507-ba24-c8308b3a7922
 
@@ -1545,6 +1662,10 @@ Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects
 **Q: How do I handle false positives in architecture rules?**
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.
+
+**Q: Does ArchUnitTS work on large codebases?**
+
+Yes. The dependency graph of vscode's `src` folder (12,000 files, 173,000 dependencies) is extracted in about 10 seconds with Node's default memory limit, and checking a rule against it then takes well under a second. The graph is cached for the rest of the test run. Jest loads every test file with a fresh module registry, though, so every test file extracts the graph again: put the architecture rules of a project in one test file.
 
 **Q: What's the difference between file-based and class-based rules?**
 

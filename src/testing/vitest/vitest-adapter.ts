@@ -1,6 +1,8 @@
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { Checkable, CheckOptions, describeRule } from '../../common/fluentapi';
 import { ResultFactory, TestResult } from '../common/result-factory';
 import { ViolationFactory } from '../common/violation-factory';
+
+export type {} from './vitest-matchers.mjs';
 
 // Only declare module augmentation if vitest types are available
 declare global {
@@ -56,8 +58,11 @@ Without \`globals: true\`, the global \`expect\` function is not available, whic
 				);
 			}
 			const violations = await checkable.check(options);
-			const testViolations = violations.map((v) => ViolationFactory.from(v));
-			return ResultFactory.result(Boolean(this.isNot), testViolations);
+			const rule = describeRule(checkable);
+			const testViolations = violations.map((v) =>
+				ViolationFactory.from(v, rule?.projectRoot)
+			);
+			return ResultFactory.result(Boolean(this.isNot), testViolations, rule);
 		},
 	});
 }

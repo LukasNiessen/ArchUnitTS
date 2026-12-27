@@ -8,6 +8,14 @@ export const identity = (): MapFunction => {
 	});
 };
 export const sliceByPattern = (pattern: string): MapFunction => {
+	return sliceByRegex(slicePatternToRegExp(pattern));
+};
+
+/**
+ * Compiles a slice pattern such as `src/(**)/` to the regular expression whose first
+ * group is the slice name.
+ */
+export const slicePatternToRegExp = (pattern: string): RegExp => {
 	const index = pattern.indexOf('(**)');
 
 	if (index === -1) {
@@ -29,7 +37,7 @@ export const sliceByPattern = (pattern: string): MapFunction => {
 	const suffix = escapeForRegexp(unescapedSuffix);
 	const regexp = `^${prefix}([\\w]+)${suffix}.*$`;
 
-	return sliceByRegex(new RegExp(regexp));
+	return new RegExp(regexp);
 };
 
 const escapeForRegexp = (input: string): string => {

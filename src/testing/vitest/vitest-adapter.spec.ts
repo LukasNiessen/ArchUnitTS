@@ -1,4 +1,4 @@
-import { Checkable, CheckOptions } from '../../common/fluentapi';
+import { Checkable, CheckOptions, RULE_DESCRIPTION } from '../../common/fluentapi';
 import { ResultFactory } from '../common/result-factory';
 import { ViolationFactory } from '../common/violation-factory';
 import { extendVitestMatchers } from './vitest-adapter';
@@ -123,10 +123,35 @@ describe('extendVitestMatchers', () => {
 			await toPassAsync.call({ isNot: false }, mockCheckable);
 
 			expect(mockCheckable.check).toHaveBeenCalled();
-			expect(mockViolationFactory.from).toHaveBeenCalledWith(mockViolations[0]);
-			expect(mockResultFactory.result).toHaveBeenCalledWith(false, [
-				mockProcessedViolation,
-			]);
+			expect(mockViolationFactory.from).toHaveBeenCalledWith(
+				mockViolations[0],
+				undefined
+			);
+			expect(mockResultFactory.result).toHaveBeenCalledWith(
+				false,
+				[mockProcessedViolation],
+				undefined
+			);
+		});
+
+		it('should pass the rule description of a built-in rule to ResultFactory', async () => {
+			const description = {
+				rule: "files in folder 'src/ui' should not depend on files in folder 'src/db'",
+				reason: 'UI code goes through services',
+				compiledPatterns: [],
+			};
+			const describedCheckable = {
+				check: jest.fn().mockResolvedValue([]),
+				[RULE_DESCRIPTION]: () => description,
+			};
+			mockResultFactory.result.mockReturnValue({
+				pass: true,
+				message: jest.fn().mockReturnValue('success'),
+			});
+
+			await toPassAsync.call({ isNot: false }, describedCheckable);
+
+			expect(mockResultFactory.result).toHaveBeenCalledWith(false, [], description);
 		});
 
 		it('should pass isNot flag to ResultFactory', async () => {
@@ -142,7 +167,7 @@ describe('extendVitestMatchers', () => {
 
 			await toPassAsync.call({ isNot: true }, mockCheckable);
 
-			expect(mockResultFactory.result).toHaveBeenCalledWith(true, []);
+			expect(mockResultFactory.result).toHaveBeenCalledWith(true, [], undefined);
 		});
 
 		it('should pass CheckOptions to checkable.check', async () => {
