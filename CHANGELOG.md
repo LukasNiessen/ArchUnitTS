@@ -1,3 +1,20 @@
+## [2.6.3](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.2...v2.6.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* key the graph cache on the absolute tsconfig path ([99b53f8](https://github.com/LukasNiessen/ArchUnitTS/commit/99b53f88e3c2f61d440a8c7b814d8c225dc4e1cc))
+
+
+### Performance Improvements
+
+* compute the relative path of each file once ([443d5f1](https://github.com/LukasNiessen/ArchUnitTS/commit/443d5f1287e46638e204116ec8c41aad1134b10b))
+* copy import specifiers out of the source texts ([0e6d9f4](https://github.com/LukasNiessen/ArchUnitTS/commit/0e6d9f4bf644ac9cdce04786a8b7f48de4b0fd15))
+* look up matching edges in sets in dependency rules ([6608a03](https://github.com/LukasNiessen/ArchUnitTS/commit/6608a03ae6d08006545aa7d57979ff80054e35b2))
+* project edges and nodes in linear time ([536c4d2](https://github.com/LukasNiessen/ArchUnitTS/commit/536c4d27795c8d30987d2d2ad8f8ce602c71bd5d)), closes [LukasNiessen/ArchUnitTS#115](https://github.com/LukasNiessen/ArchUnitTS/issues/115)
+* release each syntax tree once TypeScript has read its imports ([0f9529f](https://github.com/LukasNiessen/ArchUnitTS/commit/0f9529f1908d06d228b74ccb1b1e72e3149bdd86))
+* resolve imports with a shared module resolution cache ([5a50aa6](https://github.com/LukasNiessen/ArchUnitTS/commit/5a50aa6c57cdfeeb239b85250bdbae220859807a))
+
 ## [2.6.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.1...v2.6.2) (2026-12-27)
 
 
