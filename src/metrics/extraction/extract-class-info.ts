@@ -265,9 +265,9 @@ function processSourceFile(
 			let methodCount = 0;
 			let fieldCount = 0;
 
-			// Process class members
+			// Collect class properties/fields first so methods can resolve fields
+			// declared later in the class
 			node.members.forEach((member) => {
-				// Find class properties/fields
 				if (ts.isPropertyDeclaration(member) && member.name) {
 					fieldCount++;
 					const fieldName = member.name.getText(sourceFile);
@@ -276,8 +276,10 @@ function processSourceFile(
 						accessedBy: [],
 					});
 				}
+			});
 
-				// Find class methods
+			// Process class methods
+			node.members.forEach((member) => {
 				if (ts.isMethodDeclaration(member) && member.name) {
 					methodCount++;
 					const methodName = member.name.getText(sourceFile);
@@ -473,9 +475,9 @@ function processSourceFileEnhanced(
 				sourceFile: sourceFile,
 			};
 
-			// Process class members
+			// Collect class properties/fields first so methods can resolve fields
+			// declared later in the class
 			node.members.forEach((member) => {
-				// Find class properties/fields
 				if (ts.isPropertyDeclaration(member) && member.name) {
 					const fieldName = member.name.getText(sourceFile);
 					classInfo.fields.push({
@@ -483,8 +485,10 @@ function processSourceFileEnhanced(
 						accessedBy: [],
 					});
 				}
+			});
 
-				// Find class methods
+			// Process class methods
+			node.members.forEach((member) => {
 				if (ts.isMethodDeclaration(member) && member.name) {
 					const methodName = member.name.getText(sourceFile);
 					const isAbstractMethod =

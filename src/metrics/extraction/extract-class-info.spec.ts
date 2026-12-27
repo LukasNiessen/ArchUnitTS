@@ -1,5 +1,5 @@
 import path from 'path';
-import { extractClassInfo } from './extract-class-info';
+import { extractClassInfo, extractEnhancedClassInfo } from './extract-class-info';
 import { ClassInfo } from './interface';
 
 describe('extractClassInfo', () => {
@@ -102,5 +102,55 @@ describe('extractClassInfo', () => {
 		expect(() =>
 			extractClassInfo('/non/existent/tsconfig.json')
 		).toThrow();
+	});
+});
+
+describe('class member extraction order', () => {
+	const fieldOrderTsConfig = path.resolve(
+		__dirname,
+		'..',
+		'..',
+		'..',
+		'test',
+		'metrics',
+		'field-order-project',
+		'tsconfig.json'
+	);
+
+	it('should associate methods with fields declared after them', () => {
+		const classes = extractClassInfo(fieldOrderTsConfig);
+		const fieldAfter = classes.find((c) => c.name === 'FieldAfter');
+
+		expect(fieldAfter).toBeDefined();
+		expect(fieldAfter!.methods).toHaveLength(2);
+		expect(fieldAfter!.methods.find((m) => m.name === 'get')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.methods.find((m) => m.name === 'inc')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.fields.find((f) => f.name === 'count')!.accessedBy).toEqual([
+			'get',
+			'inc',
+		]);
+	});
+
+	it('should associate methods with fields declared after them in enhanced extraction', async () => {
+		const fileResults = await extractEnhancedClassInfo(fieldOrderTsConfig);
+		const fieldAfter = fileResults
+			.flatMap((result) => result.classes)
+			.find((c) => c.name === 'FieldAfter');
+
+		expect(fieldAfter).toBeDefined();
+		expect(fieldAfter!.methods.find((m) => m.name === 'get')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.methods.find((m) => m.name === 'inc')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.fields.find((f) => f.name === 'count')!.accessedBy).toEqual([
+			'get',
+			'inc',
+		]);
 	});
 });
