@@ -1,4 +1,4 @@
-import { minimatch } from 'minimatch';
+import { globToRegExp } from './glob';
 import {
 	Filter,
 	Pattern,
@@ -52,17 +52,9 @@ export class RegexFactory {
 	//	return inp.includes('*') || inp.includes('?');
 	//}
 
-	private static globToRegExp = (pattern: string): RegExp => {
-		const ret = minimatch.makeRe(pattern);
-		if (typeof ret === 'boolean') {
-			throw new Error('invalid pattern');
-		}
-		return ret;
-	};
-
 	private static patternToRegExp(pattern: Pattern): RegExp {
 		if (typeof pattern === 'string') {
-			return this.globToRegExp(pattern);
+			return globToRegExp(pattern);
 		}
 		return pattern;
 	}

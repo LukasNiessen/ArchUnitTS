@@ -1,5 +1,4 @@
 import path from 'path';
-import { minimatch } from 'minimatch';
 import {
 	projectFiles,
 	projectSlices,
@@ -8,6 +7,7 @@ import {
 	CheckOptions,
 	Violation,
 	describeRule,
+	RegexFactory,
 } from '../..';
 import { ResultFactory, ViolationFactory } from '../../src/testing/common';
 
@@ -45,7 +45,8 @@ const EMPTY_TEST_ADVICE = (plural: string) =>
 	].join('\n');
 
 /** The regex a glob compiles to, as the message shows it. */
-const compiled = (glob: string): string => `'${glob}' = ${minimatch.makeRe(glob)}`;
+const compiled = (glob: string): string =>
+	`'${glob}' = ${RegexFactory.pathMatcher(glob).regExp}`;
 
 /** The message the test-framework adapters produce for a failing rule. */
 const failureMessage = async (

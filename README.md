@@ -724,6 +724,8 @@ Glob patterns provide powerful wildcard matching for paths and filenames:
 - `[abc]` - Matches any character in the bracket set
 - `[a-z]` - Matches any character in the range
 
+Files and folders whose name starts with a dot match only if the pattern names them: `src/**` skips `src/.generated/`, `src/.generated/**` covers it. TypeScript's `include` works the same way.
+
 #### Common Glob Examples
 
 ```typescript
@@ -1487,8 +1489,8 @@ Architecture rule failed with 2 violations
 
 Rule:     files in folder 'src/presentation/**' should not depend on files in folder 'src/database/**'
 Because:  the presentation layer reaches the database only through services
-Compiled: 'src/presentation/**' = /^src\/presentation(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
-          'src/database/**' = /^src\/database(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+Compiled: 'src/presentation/**' = /^(?:src\/presentation(?:\/(?!\.)(?:(?:(?!(?:^|\/)\.).)*?)|$))$/
+          'src/database/**' = /^(?:src\/database(?:\/(?!\.)(?:(?:(?!(?:^|\/)\.).)*?)|$))$/
 
 1. src/presentation/orders.ts:1:1 → src/database/db.ts   import '../database/db'
 2. src/presentation/users.ts:2:1 → src/database/users.ts   import type '../database/users'

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { minimatch } from 'minimatch';
+import { graphNodeMatcher } from '../common/glob';
 import { extractGraph } from '../common/extraction';
 import { Edge } from '../common/extraction/graph';
 import { Pattern } from '../common/type';
@@ -273,9 +273,7 @@ export class GraphReporter {
 
 		for (const edge of snapshot.edges) {
 			const label = edge.count > 1 ? ` [label="${edge.count}"]` : '';
-			lines.push(
-				`\t${quoteDOT(edge.source)} -> ${quoteDOT(edge.target)}${label};`
-			);
+			lines.push(`\t${quoteDOT(edge.source)} -> ${quoteDOT(edge.target)}${label};`);
 		}
 
 		lines.push('}');
@@ -600,7 +598,8 @@ function collapseNode(node: string, strategy?: GraphCollapseStrategy): string {
 
 function createMatcher(pattern: Pattern): NodeMatcher {
 	if (typeof pattern === 'string') {
-		return (node) => minimatch(normalizeNode(node), pattern, { dot: true });
+		const matches = graphNodeMatcher(pattern);
+		return (node) => matches(normalizeNode(node));
 	}
 
 	return (node) => {
@@ -619,8 +618,7 @@ function uniqueSorted(values: Array<string | { toString(): string }>): string[] 
 
 function compareEdges(left: GraphReportEdge, right: GraphReportEdge): number {
 	return (
-		left.source.localeCompare(right.source) ||
-		left.target.localeCompare(right.target)
+		left.source.localeCompare(right.source) || left.target.localeCompare(right.target)
 	);
 }
 
