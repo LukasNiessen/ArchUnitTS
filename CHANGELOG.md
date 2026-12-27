@@ -1,3 +1,10 @@
+## [2.6.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.1...v2.6.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **vitest:** support matcher types in Vitest 4 and 5 ([#119](https://github.com/LukasNiessen/ArchUnitTS/issues/119)) ([15ea755](https://github.com/LukasNiessen/ArchUnitTS/commit/15ea7553736c74be1af000c0f36962cbe41dd28d))
+
 ## [2.6.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.0...v2.6.1) (2026-12-27)
 
 
