@@ -294,7 +294,8 @@ function processSourceFile(
 						findFieldAccesses(
 							member.body,
 							classInfo.fields.map((f) => f.name),
-							accessedFields
+							accessedFields,
+							className
 						);
 
 						if (accessedFields.length > 0) {
@@ -333,9 +334,13 @@ function processSourceFile(
 	function findFieldAccesses(
 		node: ts.Node,
 		fields: string[],
-		accessedFields: string[]
+		accessedFields: string[],
+		className: string
 	): void {
-		if (ts.isPropertyAccessExpression(node)) {
+		if (
+			ts.isPropertyAccessExpression(node) &&
+			isOwnReceiver(node.expression, className)
+		) {
 			const propertyName = node.name.text;
 			if (fields.includes(propertyName)) {
 				if (!accessedFields.includes(propertyName)) {
@@ -347,7 +352,7 @@ function processSourceFile(
 		ts.isInterfaceDeclaration(node);
 
 		ts.forEachChild(node, (child) =>
-			findFieldAccesses(child, fields, accessedFields)
+			findFieldAccesses(child, fields, accessedFields, className)
 		);
 	}
 
@@ -506,7 +511,8 @@ function processSourceFileEnhanced(
 						findFieldAccessesInMethod(
 							member.body,
 							classInfo.fields.map((f) => f.name),
-							accessedFields
+							accessedFields,
+							className
 						);
 					}
 
@@ -602,9 +608,13 @@ function calculateClassDependencies(
 function findFieldAccessesInMethod(
 	node: ts.Node,
 	fields: string[],
-	accessedFields: string[]
+	accessedFields: string[],
+	className: string
 ): void {
-	if (ts.isPropertyAccessExpression(node)) {
+	if (
+		ts.isPropertyAccessExpression(node) &&
+		isOwnReceiver(node.expression, className)
+	) {
 		const propertyName = node.name.text;
 		if (fields.includes(propertyName)) {
 			if (!accessedFields.includes(propertyName)) {
@@ -614,6 +624,14 @@ function findFieldAccessesInMethod(
 	}
 
 	ts.forEachChild(node, (child) =>
-		findFieldAccessesInMethod(child, fields, accessedFields)
+		findFieldAccessesInMethod(child, fields, accessedFields, className)
+	);
+}
+
+// A field of this class is read through `this`, or through the class name for static fields.
+function isOwnReceiver(expression: ts.Expression, className: string): boolean {
+	return (
+		expression.kind === ts.SyntaxKind.ThisKeyword ||
+		(ts.isIdentifier(expression) && expression.text === className)
 	);
 }
