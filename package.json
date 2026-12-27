@@ -95,6 +95,7 @@
 			]
 		},
 		"testRegex": "(/(test|src)/.*\\.(test|spec))\\.(ts|tsx)$",
+		"resolver": "./scripts/jest-resolver.js",
 		"moduleFileExtensions": [
 			"ts",
 			"tsx",
