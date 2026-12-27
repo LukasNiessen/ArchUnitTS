@@ -1,3 +1,10 @@
+## [2.7.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.1...v2.7.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* include anonymous classes in metrics extraction ([07393c7](https://github.com/LukasNiessen/ArchUnitTS/commit/07393c7480756b1098ccdce6698c65b0f0d9d8a3))
+
 ## [2.7.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.0...v2.7.1) (2026-12-27)
 
 
