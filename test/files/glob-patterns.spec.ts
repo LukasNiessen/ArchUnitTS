@@ -152,4 +152,49 @@ describe('glob patterns', () => {
 			['LCOM*', ['LCOMCalculator'], ['Lcom']],
 		])('%s', (...testCase) => expectCase(forClassesMatching, testCase));
 	});
+
+	// minimatch 10 compiled these to a RegExp that ends at the folder named after the
+	// middle globstar, so everything below that folder was silently left out.
+	describe('a globstar in the middle and one at the end', () => {
+		it.each<Case>([
+			[
+				'src/**/components/**',
+				[
+					'src/components/a.ts',
+					'src/app/components/a.ts',
+					'src/app/components/forms/input.ts',
+				],
+				['src/app/a.ts'],
+			],
+			[
+				'apps/micro-frontend-*/**/components/**',
+				[
+					'apps/micro-frontend-auth/src/components/login.ts',
+					'apps/micro-frontend-auth/src/components/forms/login.ts',
+				],
+				['apps/shell/src/components/a.ts'],
+			],
+		])('inFolder %s', (...testCase) => expectCase(inFolder, testCase));
+
+		it.each<Case>([
+			[
+				'src/**/components/**',
+				['src/components/a.ts', 'src/app/components/forms/input.ts'],
+				['src/app/a.ts'],
+			],
+		])('inPath %s', (...testCase) => expectCase(inPath, testCase));
+	});
+
+	// Like TypeScript's own include patterns, a globstar doesn't enter dot folders unless
+	// the pattern names them. minimatch 10 entered the first one only.
+	describe('dot folders', () => {
+		it.each<Case>([
+			['src/**', ['src/a.ts'], ['src/.generated/x.ts', 'src/a/.generated/x.ts']],
+			[
+				'src/**/.generated/**',
+				['src/.generated/x.ts', 'src/a/.generated/x.ts'],
+				['src/a/x.ts'],
+			],
+		])('inPath %s', (...testCase) => expectCase(inPath, testCase));
+	});
 });
