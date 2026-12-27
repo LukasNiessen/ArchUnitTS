@@ -122,6 +122,7 @@
 		"@semantic-release/git": "^10.0.1",
 		"@types/jest": "^29.5.14",
 		"@types/node": "^25.5.0",
+		"@types/picomatch": "^4.0.3",
 		"@typescript-eslint/eslint-plugin": "^8.58.0",
 		"@typescript-eslint/parser": "^8.58.0",
 		"colors": "^1.4.0",
@@ -144,7 +145,7 @@
 	},
 	"dependencies": {
 		"@zerollup/ts-helpers": "^1.7.18",
-		"minimatch": "^10.0.1",
+		"picomatch": "^4.0.7",
 		"plantuml-parser": "^0.4.0",
 		"typescript": "^5.9.3"
 	},
