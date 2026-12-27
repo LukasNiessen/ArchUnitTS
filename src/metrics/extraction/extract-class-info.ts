@@ -335,7 +335,10 @@ function processSourceFile(
 		fields: string[],
 		accessedFields: string[]
 	): void {
-		if (ts.isPropertyAccessExpression(node)) {
+		if (
+			ts.isPropertyAccessExpression(node) &&
+			node.expression.kind === ts.SyntaxKind.ThisKeyword
+		) {
 			const propertyName = node.name.text;
 			if (fields.includes(propertyName)) {
 				if (!accessedFields.includes(propertyName)) {
@@ -604,7 +607,10 @@ function findFieldAccessesInMethod(
 	fields: string[],
 	accessedFields: string[]
 ): void {
-	if (ts.isPropertyAccessExpression(node)) {
+	if (
+		ts.isPropertyAccessExpression(node) &&
+		node.expression.kind === ts.SyntaxKind.ThisKeyword
+	) {
 		const propertyName = node.name.text;
 		if (fields.includes(propertyName)) {
 			if (!accessedFields.includes(propertyName)) {
