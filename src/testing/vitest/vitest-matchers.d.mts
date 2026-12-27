@@ -1,6 +1,6 @@
-import type { CheckOptions } from '../../../common/fluentapi/checkable.js';
+import type { CheckOptions } from '../../common/fluentapi/checkable.js';
 
-// This folder's package.json selects Vitest's ESM types for both module formats.
+// Keep this declaration in ESM (.d.mts) so it augments Vitest's canonical ESM types.
 // Omit type parameters to merge with both Vitest 4's and Vitest 5's Matchers.
 declare module 'vitest' {
 	interface Matchers {

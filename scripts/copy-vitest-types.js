@@ -1,8 +1,7 @@
-const { copyFileSync, mkdirSync } = require('fs');
+const { copyFileSync } = require('fs');
+const { resolve } = require('path');
 
-const source = 'src/testing/vitest/types';
-const destination = `dist/${source}`;
-mkdirSync(destination, { recursive: true });
-for (const file of ['index.d.ts', 'package.json']) {
-	copyFileSync(`${source}/${file}`, `${destination}/${file}`);
-}
+// tsc never copies hand-written declaration files, so ship this one next to the compiled adapter.
+const root = resolve(__dirname, '..');
+const file = 'src/testing/vitest/vitest-matchers.d.mts';
+copyFileSync(resolve(root, file), resolve(root, 'dist', file));
