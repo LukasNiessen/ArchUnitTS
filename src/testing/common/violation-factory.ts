@@ -3,7 +3,6 @@ import {
 	Violation,
 	EmptyTestViolation,
 	describeEmptySelection,
-	selectsEachPatternOnItsOwn,
 	writtenEmptySelection,
 } from '../../common/assertion';
 import { Edge } from '../../common/extraction/graph';
@@ -119,9 +118,10 @@ export class ViolationFactory {
 
 	private static emptyTest(violation: EmptyTestViolation): string {
 		const { singular, plural, role } = describeEmptySelection(violation.selection);
-		const checked = selectsEachPatternOnItsOwn(violation.selection)
-			? `the rule checks nothing for ${violation.filters.length === 1 ? 'it' : 'them'}`
-			: 'it checks nothing';
+		const checked =
+			violation.selection === 'slices'
+				? `the rule checks nothing for ${violation.filters.length === 1 ? 'it' : 'them'}`
+				: 'it checks nothing';
 		const first =
 			violation.filters.length > 0
 				? `Empty test: no ${singular} matches ${writtenEmptySelection(violation.filters, violation.selection)} (${role}), so ${checked}.`

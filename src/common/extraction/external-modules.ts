@@ -62,11 +62,6 @@ export const externalModulesOf = (graph: Edge[]): ExternalModules =>
 /** The built-ins that can be imported without `node:`, such as `fs` and `fs/promises`. */
 const BARE_BUILTINS = new Set(builtinModules.filter((name) => !name.startsWith('node:')));
 
-/** All built-ins without `node:`, also those only available with it, such as `test`. */
-const BUILTINS = new Set(
-	builtinModules.map((name) => (name.startsWith('node:') ? name.slice(5) : name))
-);
-
 /**
  * Whether a bare module specifier names a Node.js built-in, as Node.js resolves it: by
  * its exact name, such as `fs` and `fs/promises`. Not `test`, which is a built-in only as
@@ -215,9 +210,3 @@ export const isTypeOnlyReference = (
 	(reference.importKinds.includes(ImportKind.TYPE) &&
 		!reference.importKinds.includes(ImportKind.VALUE)) ||
 	(reference.typeOnlyNames === true && !compilerOptions.some(keepsImportsOfTypes));
-
-/** The names of all Node.js built-ins, with and without `node:`. */
-export const builtinModuleNames = (): string[] => [
-	...BUILTINS,
-	...[...BUILTINS].map((name) => `node:${name}`),
-];

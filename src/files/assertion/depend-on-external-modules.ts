@@ -2,7 +2,6 @@ import path from 'path';
 import { Violation } from '../../common/assertion/violation';
 import { EmptyTestViolation } from '../../common/assertion/EmptyTestViolation';
 import {
-	builtinModuleNames,
 	ExternalModuleReference,
 	ExternalModules,
 	namesOfExternalModule,
@@ -81,9 +80,11 @@ const violatesManifest = (
  * `should()` allows only those. The package.json rules check each file against the
  * package.json closest to it.
  *
- * Empty tests: the rule checks nothing when no file matches the subject patterns, when
- * a pattern matches no module that the project uses, declares or has built in, or, for
- * the package.json rules, when none of the selected files has a package.json.
+ * Empty tests: the rule checks nothing when no file matches the subject patterns, or,
+ * for the package.json rules, when none of the selected files has a package.json. A
+ * pattern that matches no module is fine: a package can be forbidden before anyone uses
+ * it, and a typo in an allowed pattern shows up as a violation on the import it was
+ * meant to allow.
  *
  * @param files all files of the project, as labelled in the graph
  */
@@ -109,29 +110,7 @@ export const gatherExternalModuleViolations = (
 		manifests.of(path.resolve(modules.root, file));
 
 	if (selection.kind === 'matching') {
-		const empty: EmptyTestViolation[] = [];
-		if (!allowEmptyTests) {
-			const known = [
-				...modules.references.flatMap(namesOfExternalModule),
-				...files.flatMap((file) => {
-					const manifest = manifestOf(file);
-					return manifest
-						? [...manifest.dependencies, ...manifest.devDependencies]
-						: [];
-				}),
-				...builtinModuleNames(),
-			];
-			const knownNames = [...new Set(known)];
-			const unknown = selection.patterns.filter(
-				(pattern) => !knownNames.some((name) => matchesPattern(name, pattern))
-			);
-			if (unknown.length > 0) {
-				empty.push(
-					new EmptyTestViolation(unknown, undefined, false, 'externalModules')
-				);
-			}
-		}
-		const violations = references
+		return references
 			.filter((reference) => {
 				const names = namesOfExternalModule(reference);
 				const matches = selection.patterns.some((pattern) =>
@@ -142,7 +121,6 @@ export const gatherExternalModuleViolations = (
 			.map(
 				(reference) => new ViolatingExternalModuleDependency(reference, isNegated)
 			);
-		return [...empty, ...violations];
 	}
 
 	if (

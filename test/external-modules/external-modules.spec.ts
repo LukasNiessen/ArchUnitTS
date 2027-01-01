@@ -195,9 +195,7 @@ describe('external modules', () => {
 				.check();
 
 			expect(references(workspace)).toEqual(['src/service/db.ts:1 @acme/db']);
-			expect(references(alias)).toEqual([
-				"EMPTY No external module matches '@app/*' (the external modules this rule names), so this rule checks nothing for it",
-			]);
+			expect(alias).toEqual([]);
 		});
 
 		it('matches a package by name for an import of one of its files', async () => {
@@ -242,18 +240,33 @@ describe('external modules', () => {
 			expect(references(violations)).toEqual(['src/domain/files.ts:2 node:path']);
 		});
 
-		it('fails as an empty test for a pattern that matches no module, and still checks the others', async () => {
+		it('passes for a forbidden package that no file uses yet', async () => {
 			const violations = await projectFiles(project)
-				.inFolder('src/ui/**')
+				.inFolder('src/**')
 				.shouldNot()
 				.dependOnExternalModules()
-				.matching('kysely', 'kyselyy')
+				.matching('moment')
 				.check();
 
-			expect(references(violations)).toEqual([
-				"EMPTY No external module matches 'kyselyy' (the external modules this rule names), so this rule checks nothing for it",
-				'src/ui/orders.ts:1 kysely',
-			]);
+			expect(violations).toEqual([]);
+		});
+
+		it('with should(), passes for an allowed module that no file uses, and reports the import that a typo leaves out', async () => {
+			const unused = await projectFiles(project)
+				.inFolder('src/domain/**')
+				.should()
+				.dependOnExternalModules()
+				.matching('node:fs', 'node:path', 'zod')
+				.check();
+			const typo = await projectFiles(project)
+				.inFolder('src/domain/**')
+				.should()
+				.dependOnExternalModules()
+				.matching('node:fs', 'node:pth')
+				.check();
+
+			expect(unused).toEqual([]);
+			expect(references(typo)).toEqual(['src/domain/files.ts:2 node:path']);
 		});
 
 		it('fails as an empty test when no file is selected', async () => {
@@ -269,12 +282,12 @@ describe('external modules', () => {
 			]);
 		});
 
-		it('allowEmptyTests turns the empty tests off', async () => {
+		it('allowEmptyTests turns the empty test off', async () => {
 			const violations = await projectFiles(project)
-				.inFolder('src/ui/**')
+				.inFolder('src/uii/**')
 				.shouldNot()
 				.dependOnExternalModules()
-				.matching('moment')
+				.matching('kysely')
 				.check({ allowEmptyTests: true });
 
 			expect(violations).toEqual([]);
