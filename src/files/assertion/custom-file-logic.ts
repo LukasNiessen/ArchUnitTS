@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as nodePath from 'path';
 import { Violation } from '../../common/assertion/violation';
 import { ProjectedNode } from '../../common/projection/project-nodes';
 import { EmptyTestViolation } from '../../common/assertion/EmptyTestViolation';
@@ -8,6 +10,10 @@ import { Filter } from '../../common/type';
 
 // Type definitions for custom logic
 export type FileInfo = {
+	/**
+	 * File path relative to the project root: the folder of the tsconfig, either the one
+	 * passed to `projectFiles()` or the one found from the working directory upwards.
+	 */
 	path: string;
 	name: string;
 	extension: string;
@@ -33,7 +39,8 @@ export const gatherCustomFileViolations = (
 	condition: CustomFileCondition,
 	message: string,
 	isNegated: boolean,
-	options?: CheckOptions
+	options?: CheckOptions,
+	projectRoot?: string
 ): (CustomFileViolation | EmptyTestViolation)[] => {
 	const allowEmptyTests = options?.allowEmptyTests || false;
 	sharedLogger?.debug(
@@ -85,11 +92,15 @@ export const gatherCustomFileViolations = (
 		);
 
 		// Read file content and calculate lines of code
-		const fs = require('fs');
+		// Graph paths are relative to the project root, not to the working directory.
+		const diskPath =
+			projectRoot && !nodePath.isAbsolute(path)
+				? nodePath.resolve(projectRoot, path)
+				: path;
 		let content = '';
 		let linesOfCode = 0;
 		try {
-			content = fs.readFileSync(path, 'utf8');
+			content = fs.readFileSync(diskPath, 'utf8');
 			linesOfCode = content.split('\n').length;
 			sharedLogger?.debug(
 				options?.logging,
@@ -101,7 +112,7 @@ export const gatherCustomFileViolations = (
 			linesOfCode = 0;
 			sharedLogger?.warn(
 				options?.logging,
-				`Failed to read file '${path}': ${error instanceof Error ? error.message : String(error)}`
+				`Failed to read file '${diskPath}': ${error instanceof Error ? error.message : String(error)}`
 			);
 		}
 

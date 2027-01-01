@@ -1,3 +1,11 @@
+## [2.7.3](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.2...v2.7.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **files:** read FileInfo content relative to a found tsconfig too ([e442d38](https://github.com/LukasNiessen/ArchUnitTS/commit/e442d385fe07db172207792485acfc6e62cdbc8f))
+* **files:** resolve FileInfo content against tsconfig directory ([42908ce](https://github.com/LukasNiessen/ArchUnitTS/commit/42908cea6ecc2eced8a3975bc996e8e108c01ebc))
+
 ## [2.7.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.1...v2.7.2) (2026-12-27)
 
 
