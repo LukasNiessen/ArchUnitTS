@@ -1,3 +1,28 @@
+# [3.0.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.3...v3.0.0) (2027-01-01)
+
+
+### Bug Fixes
+
+* **extraction:** treat workspace packages as part of the project ([ae23f50](https://github.com/LukasNiessen/ArchUnitTS/commit/ae23f506416bd5e7c2e7288628e91645dc9479aa))
+* fail cycle, slice, Nx and distance rules that check nothing ([0018996](https://github.com/LukasNiessen/ArchUnitTS/commit/001899696fa845581b8fb657fd11433b46180c9c))
+* say in the empty test of a distance rule that its target is not a glob ([ed79423](https://github.com/LukasNiessen/ArchUnitTS/commit/ed79423601563a16a04546f38e11faf115f4b899))
+* **slices:** name slices after folders with dashes, dots or brackets ([d5a2e34](https://github.com/LukasNiessen/ArchUnitTS/commit/d5a2e347ef641d861a321a3d2cba7ff10e3620e3))
+
+
+### Documentation
+
+* add upgrade notes for 3.0 ([cd66f0c](https://github.com/LukasNiessen/ArchUnitTS/commit/cd66f0cf0edf9f59a4ffec4e5cf2d3078fed1c40)), closes [#138](https://github.com/LukasNiessen/ArchUnitTS/issues/138)
+
+
+### Features
+
+* **extraction:** count re-exports, import() and require() by default ([9bd56e1](https://github.com/LukasNiessen/ArchUnitTS/commit/9bd56e1e2ec3b4fd8e4c9e130ef08aa0d093d82a))
+
+
+### BREAKING CHANGES
+
+* re-exports, import(), require(), import x = require() and import('x') types count as dependencies by default ({ extendedDependencies: false } restores the 2.x graph); imports of workspace packages are dependencies inside the project; slice names are whole folder names, and `*` outside `(**)` throws in slice patterns; cycle, slice, Nx and distance rules fail as empty tests when their patterns select nothing. See "Upgrading From 2.x" in the README.
+
 ## [2.7.3](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.2...v2.7.3) (2027-01-01)
 
 
