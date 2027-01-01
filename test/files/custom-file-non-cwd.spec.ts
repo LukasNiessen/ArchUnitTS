@@ -20,7 +20,8 @@ describe('projectFiles with non-cwd tsconfig', () => {
 			);
 			fs.writeFileSync(path.join(srcDir, 'y.ts'), 'export const Y = 2;\n');
 
-			const seen: Array<{ path: string; content: string; linesOfCode: number }> = [];
+			const seen: Array<{ path: string; content: string; linesOfCode: number }> =
+				[];
 			const violations = await projectFiles(path.join(subDir, 'tsconfig.json'))
 				.inPath(/./)
 				.should()
@@ -41,6 +42,37 @@ describe('projectFiles with non-cwd tsconfig', () => {
 				expect(entry.linesOfCode).toBeGreaterThanOrEqual(2);
 			}
 		} finally {
+			fs.rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	});
+
+	it('populates FileInfo.content when the tsconfig is found above the working directory', async () => {
+		const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'archunit-noncwd-'));
+		const workingDirectory = process.cwd();
+		try {
+			const srcDir = path.join(tmpRoot, 'src');
+			fs.mkdirSync(srcDir, { recursive: true });
+			fs.writeFileSync(
+				path.join(tmpRoot, 'tsconfig.json'),
+				JSON.stringify({ include: ['src/**/*.ts'] })
+			);
+			fs.writeFileSync(path.join(srcDir, 'x.ts'), 'export const X = 1;\n');
+			process.chdir(srcDir);
+
+			const contents: string[] = [];
+			const violations = await projectFiles()
+				.inPath(/./)
+				.should()
+				.adhereTo((f) => {
+					contents.push(f.content);
+					return f.content.includes('export const');
+				}, 'must export something')
+				.check({ allowEmptyTests: false });
+
+			expect(violations).toEqual([]);
+			expect(contents).toEqual(['export const X = 1;\n']);
+		} finally {
+			process.chdir(workingDirectory);
 			fs.rmSync(tmpRoot, { recursive: true, force: true });
 		}
 	});

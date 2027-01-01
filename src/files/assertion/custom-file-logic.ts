@@ -10,7 +10,10 @@ import { Filter } from '../../common/type';
 
 // Type definitions for custom logic
 export type FileInfo = {
-	/** File path relative to the tsconfig directory (or working directory when no tsconfig is specified). */
+	/**
+	 * File path relative to the project root: the folder of the tsconfig, either the one
+	 * passed to `projectFiles()` or the one found from the working directory upwards.
+	 */
 	path: string;
 	name: string;
 	extension: string;
@@ -37,7 +40,7 @@ export const gatherCustomFileViolations = (
 	message: string,
 	isNegated: boolean,
 	options?: CheckOptions,
-	tsConfigFilePath?: string
+	projectRoot?: string
 ): (CustomFileViolation | EmptyTestViolation)[] => {
 	const allowEmptyTests = options?.allowEmptyTests || false;
 	sharedLogger?.debug(
@@ -89,9 +92,10 @@ export const gatherCustomFileViolations = (
 		);
 
 		// Read file content and calculate lines of code
+		// Graph paths are relative to the project root, not to the working directory.
 		const diskPath =
-			tsConfigFilePath && !nodePath.isAbsolute(path)
-				? nodePath.resolve(nodePath.dirname(nodePath.resolve(tsConfigFilePath)), path)
+			projectRoot && !nodePath.isAbsolute(path)
+				? nodePath.resolve(projectRoot, path)
 				: path;
 		let content = '';
 		let linesOfCode = 0;
