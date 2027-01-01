@@ -2,6 +2,11 @@ name: Integrate
 on:
     - push
     - pull_request
+# The test jobs run npm ci, lint, tests and build, so they execute code from every dev dependency.
+# A read-only token keeps a compromised dependency from pushing to the repository. Only the
+# publish job below asks for more.
+permissions:
+    contents: read
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true
@@ -62,7 +67,9 @@ jobs:
               with:
                   node-version: 22.x
                   registry-url: https://registry.npmjs.org
-            - run: npm ci
+            # This job can request an OIDC token, so dependency install scripts don't run here.
+            # The build needs none of them.
+            - run: npm ci --ignore-scripts
             - run: npm run build
             - name: Release
               run: npx semantic-release
