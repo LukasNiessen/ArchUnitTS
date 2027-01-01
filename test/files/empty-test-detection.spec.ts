@@ -138,6 +138,55 @@ describe('Empty Test Detection', () => {
 		});
 	});
 
+	describe('cycle rules', () => {
+		it('fail when no file is in the folder', async () => {
+			const violations = await projectFiles(tsConfigPath)
+				.inFolder('src/controllerz/**')
+				.should()
+				.haveNoCycles()
+				.check();
+
+			expect(violations).toHaveLength(1);
+			expect(violations[0]).toBeInstanceOf(EmptyTestViolation);
+			expect((violations[0] as EmptyTestViolation).message).toBe(
+				"No file matches 'src/controllerz/**' (the files this rule checks), so this rule checks nothing"
+			);
+		});
+
+		it('pass for a folder whose files only depend on files outside of it', async () => {
+			// src/controllers/Controller.ts and src/services/Service.ts import each
+			// other, a cycle that leaves the folder
+			const violations = await projectFiles(tsConfigPath)
+				.inFolder('src/controllers/**')
+				.should()
+				.haveNoCycles()
+				.check();
+
+			expect(violations).toEqual([]);
+		});
+
+		it('still find the cycles of a folder that has files', async () => {
+			const violations = await projectFiles(tsConfigPath)
+				.inFolder('src/**')
+				.should()
+				.haveNoCycles()
+				.check();
+
+			expect(violations.length).toBeGreaterThan(0);
+			expect(violations).not.toContainEqual(expect.any(EmptyTestViolation));
+		});
+
+		it('pass with allowEmptyTests', async () => {
+			const violations = await projectFiles(tsConfigPath)
+				.inFolder('src/controllerz/**')
+				.should()
+				.haveNoCycles()
+				.check({ allowEmptyTests: true });
+
+			expect(violations).toEqual([]);
+		});
+	});
+
 	describe('custom empty test violation messages', () => {
 		it('should create EmptyTestViolation with default message', async () => {
 			const violations = await projectFiles(tsConfigPath)

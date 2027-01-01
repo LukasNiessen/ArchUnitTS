@@ -1,13 +1,13 @@
 import { CheckOptions, projectFiles } from '../..';
 
 describe('CheckOptions Integration Test', () => {
-	it('should work without options', async () => {
+	it('should fail as an empty test without options', async () => {
 		const rule = projectFiles()
 			.inFolder('nonexistent-folder')
 			.should()
 			.haveNoCycles();
 
-		await expect(rule).toPassAsync();
+		await expect(rule).not.toPassAsync();
 	});
 
 	it('should work with combined options', async () => {
@@ -16,7 +16,12 @@ describe('CheckOptions Integration Test', () => {
 			.should()
 			.haveNoCycles();
 
-		await expect(rule).toPassAsync();
+		const options: CheckOptions = {
+			allowEmptyTests: true,
+			logging: { enabled: false },
+		};
+
+		await expect(rule).toPassAsync(options);
 	});
 
 	it('should work with allowEmptyTests option', async () => {

@@ -7,17 +7,17 @@ export enum ImportKind {
 	VALUE = 'value',
 	/**
 	 * `export { x } from './x'`, `export * from './x'` — a barrel forwarding another
-	 * module. Only reported with the `extendedDependencies` option.
+	 * module. Not reported with `extendedDependencies: false`.
 	 */
 	RE_EXPORT = 're-export',
 	/**
-	 * `import('./x')` — a lazy import that is resolved at runtime. Only reported with the
-	 * `extendedDependencies` option.
+	 * `import('./x')` — a lazy import that is resolved at runtime. Not reported with
+	 * `extendedDependencies: false`.
 	 */
 	DYNAMIC = 'dynamic',
 	/**
-	 * `require('./x')` or `import x = require('./x')` — a CommonJS import. Only reported
-	 * with the `extendedDependencies` option; by default neither is a dependency.
+	 * `require('./x')` or `import x = require('./x')` — a CommonJS import. Not reported
+	 * with `extendedDependencies: false`.
 	 */
 	REQUIRE = 'require',
 }

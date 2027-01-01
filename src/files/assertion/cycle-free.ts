@@ -20,18 +20,18 @@ export const gatherCycleViolations = (
 	preconditionFilters: Filter[],
 	options?: CheckOptions
 ): (ViolatingCycle | EmptyTestViolation)[] => {
-	// Check for empty test if no edges match preconditions
-	/**
-	 * Important note. Empty checks are a very difficult topic for cycle free checks.
-	 *
-	 * Example: folder A has one file, but that file has only one dependency to folder B.
-	 * So when we say .inFolder("A").should().haveNoCycles() we don't want to consider the file
-	 * since we want to check for cycles inside of folder A only. But if we report an
-	 * EmptyTest error, the users are puzzled as the folder has a file.
-	 *
-	 * So we go the non ideal way of just checking the unfiltered ones for being empty or not.
-	 */
-	if (projectedEdges.length === 0 && !options?.allowEmptyTests) {
+	// The test is empty when no file matches the filters. A matching file counts even
+	// if none of its dependencies stays inside the selection: `inFolder('A')` checks
+	// folder A for cycles, also when its files only depend on folder B. Every file has
+	// an edge to itself in the graph, so files without dependencies are found too.
+	if (
+		!options?.allowEmptyTests &&
+		!projectedEdges.some(
+			(edge) =>
+				matchesAllPatterns(edge.sourceLabel, preconditionFilters) ||
+				matchesAllPatterns(edge.targetLabel, preconditionFilters)
+		)
+	) {
 		return [new EmptyTestViolation(preconditionFilters)];
 	}
 

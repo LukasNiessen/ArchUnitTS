@@ -383,14 +383,16 @@ export class DistanceCondition extends ArchRule implements Checkable {
 			);
 		}
 
-		// Check for empty test condition
-		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
+		// Check for empty test condition, after filtering: a folder or file name with
+		// a typo selects nothing
+		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
 				undefined,
 				false,
 				'filesWithTypes'
 			);
+			emptyViolation.hint = globTargetHint(this.targetFile, this.targetFolder);
 			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
@@ -514,14 +516,16 @@ export class ZoneCondition extends ArchRule implements Checkable {
 			);
 		}
 
-		// Check for empty test condition
-		if (analysisResults.length === 0 && !options?.allowEmptyTests) {
+		// Check for empty test condition, after filtering: a folder or file name with
+		// a typo selects nothing
+		if (filteredResults.length === 0 && !options?.allowEmptyTests) {
 			const emptyViolation = new EmptyTestViolation(
 				filterArr,
 				undefined,
 				false,
 				'filesWithTypes'
 			);
+			emptyViolation.hint = globTargetHint(this.targetFile, this.targetFolder);
 			sharedLogger.logViolation(emptyViolation.message, options?.logging);
 			sharedLogger.endCheck(ruleName, 1, options?.logging);
 			return [emptyViolation];
@@ -592,6 +596,21 @@ function describeDistanceSelection(targetFile?: string, targetFolder?: string): 
 		return `files in folder '${targetFolder}'`;
 	}
 	return 'files';
+}
+
+/**
+ * Advice for an empty distance or zone rule whose target is a glob: the rule matches its
+ * target file or folder as a part of the path, so a glob selects no file.
+ */
+function globTargetHint(targetFile?: string, targetFolder?: string): string | undefined {
+	const target = targetFile || targetFolder;
+	if (!target || !/[*?]/.test(target)) {
+		return undefined;
+	}
+	const segments = target.split('/');
+	const firstGlob = segments.findIndex((segment) => /[*?]/.test(segment));
+	const plain = segments.slice(0, firstGlob).join('/');
+	return `distance().${targetFile ? 'forFile' : 'inFolder'}() matches a part of the file path, not a glob, so '${target}' selects no file: ${plain ? `write '${plain}' instead` : 'write it without wildcards'}.`;
 }
 
 function matchesDistanceFilters(

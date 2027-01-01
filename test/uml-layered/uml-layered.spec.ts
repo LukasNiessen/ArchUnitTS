@@ -23,7 +23,7 @@ package "Data Layer" {
 @enduml`;
 
 		const rule = projectSlices(projectPath)
-			.definedBy('src/**/(**)')
+			.definedBy('src/(**)/')
 			.should()
 			.adhereToDiagram(diagram);
 
@@ -32,7 +32,7 @@ package "Data Layer" {
 
 	it('should not allow controllers to directly access repositories', async () => {
 		const rule = projectSlices(projectPath)
-			.definedBy('src/**/(**)')
+			.definedBy('src/(**)/')
 			.shouldNot()
 			.containDependency('Controllers', 'Repositories');
 
