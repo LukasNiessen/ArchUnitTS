@@ -1,3 +1,10 @@
+# [3.1.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v3.0.0...v3.1.0) (2027-01-01)
+
+
+### Features
+
+* **files:** transitive dependency rules, and rules for npm packages, built-ins and package.json ([#139](https://github.com/LukasNiessen/ArchUnitTS/issues/139)) ([df7995a](https://github.com/LukasNiessen/ArchUnitTS/commit/df7995a741e9708b2761b0c6aa58d1a77bafd2b4))
+
 # [3.0.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.3...v3.0.0) (2027-01-01)
 
 
