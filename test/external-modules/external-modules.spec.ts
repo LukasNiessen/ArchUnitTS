@@ -96,6 +96,9 @@ describe('external modules', () => {
 			'packages/db/src/index.ts': 'export const db = 1;',
 			'packages/db/src/self.ts':
 				"import { db } from '@acme/db';\nexport const again = db;",
+			// listed in the root package.json, not in the one of this package
+			'packages/db/src/orm.ts':
+				"import { Kysely } from 'kysely';\nexport const orm = Kysely;",
 			'src/ui/orders.ts':
 				"import { Kysely } from 'kysely';\nexport const orm = Kysely;",
 			'src/domain/files.ts': [
@@ -315,7 +318,7 @@ describe('external modules', () => {
 
 			expect(references(violations)).toEqual(['src/service/assert.ts:1 chai']);
 			expect((violations[0] as ViolatingExternalModuleDependency).packageJson).toBe(
-				path.join(root, 'package.json')
+				'package.json'
 			);
 		});
 
@@ -380,7 +383,11 @@ describe('external modules', () => {
 				.thatAreUndeclared()
 				.check();
 
-			expect(violations).toEqual([]);
+			// self.ts imports its own package; the root package.json lists kysely
+			expect(references(violations)).toEqual(['packages/db/src/orm.ts:1 kysely']);
+			expect((violations[0] as ViolatingExternalModuleDependency).packageJson).toBe(
+				'packages/db/package.json'
+			);
 		});
 
 		it('fails as an empty test when no selected file has a package.json', async () => {
@@ -482,7 +489,7 @@ describe('external modules', () => {
 			);
 		});
 
-		it('the package.json rules and the allowlist say what they check', async () => {
+		it('the package.json rules name the package.json and why, the allowlist says the module is not in it', async () => {
 			const dev = projectFiles(project)
 				.inFolder('src/service/**', { except: { withName: '*.mock.ts' } })
 				.shouldNot()
@@ -490,6 +497,11 @@ describe('external modules', () => {
 				.thatAreDevDependencies();
 			const undeclared = projectFiles(project)
 				.inFolder('src/service/**')
+				.shouldNot()
+				.dependOnExternalModules()
+				.thatAreUndeclared();
+			const inPackage = projectFiles(project)
+				.inFolder('packages/**')
 				.shouldNot()
 				.dependOnExternalModules()
 				.thatAreUndeclared();
@@ -505,16 +517,22 @@ describe('external modules', () => {
 				].join('\n')
 			);
 			expect(await failureMessage(dev)).toContain(
-				`1. ${shown('src/service/assert.ts')}:1:1 → chai   import 'chai'`
+				`1. ${shown('src/service/assert.ts')}:1:1 → chai   import 'chai'   only a devDependency in ${shown('package.json')}`
 			);
 			expect(await failureMessage(undeclared)).toContain(
 				"Rule:     files in folder 'src/service/**' should not depend on packages that their package.json does not list"
 			);
 			expect(await failureMessage(undeclared)).toContain(
-				`${shown('src/service/fp.ts')}:1:12 → lodash   require('lodash/fp')`
+				`${shown('src/service/fp.ts')}:1:12 → lodash   require('lodash/fp')   not listed in ${shown('package.json')}`
+			);
+			expect(await failureMessage(inPackage)).toContain(
+				`1. ${shown('packages/db/src/orm.ts')}:1:1 → kysely   import 'kysely'   not listed in ${shown('packages/db/package.json')}`
 			);
 			expect(await failureMessage(allowlist)).toContain(
 				"Rule:     files in folder 'src/domain/**' should only depend on external modules matching 'node:fs'"
+			);
+			expect(await failureMessage(allowlist)).toContain(
+				`1. ${shown('src/domain/files.ts')}:2:1 → node:path   import 'path'   not in the allowed list`
 			);
 		});
 	});

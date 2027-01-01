@@ -34,11 +34,14 @@ export class ViolatingExternalModuleDependency implements Violation {
 	 * @param reference where the file uses the module
 	 * @param isNegated whether the rule forbids modules (`shouldNot()`) rather than
 	 * allowing only some (`should()`)
-	 * @param packageJson the package.json the rule checked, for the package.json rules
+	 * @param kind which modules the rule is about, see {@link ExternalModuleSelection}
+	 * @param packageJson the package.json the rule checked, for the package.json rules;
+	 * relative to the project root, like the file in `reference`
 	 */
 	constructor(
 		readonly reference: ExternalModuleReference,
 		readonly isNegated: boolean,
+		readonly kind: ExternalModuleSelection['kind'] = 'matching',
 		readonly packageJson?: string
 	) {}
 }
@@ -119,7 +122,12 @@ export const gatherExternalModuleViolations = (
 				return isNegated ? matches : !matches;
 			})
 			.map(
-				(reference) => new ViolatingExternalModuleDependency(reference, isNegated)
+				(reference) =>
+					new ViolatingExternalModuleDependency(
+						reference,
+						isNegated,
+						'matching'
+					)
 			);
 	}
 
@@ -140,7 +148,17 @@ export const gatherExternalModuleViolations = (
 		const manifest = manifestOf(reference.source);
 		return manifest !== undefined &&
 			violatesManifest(reference, manifest, selection.kind)
-			? [new ViolatingExternalModuleDependency(reference, isNegated, manifest.file)]
+			? [
+					new ViolatingExternalModuleDependency(
+						reference,
+						isNegated,
+						selection.kind,
+						path
+							.relative(modules.root, manifest.file)
+							.split(path.sep)
+							.join('/')
+					),
+				]
 			: [];
 	});
 };
