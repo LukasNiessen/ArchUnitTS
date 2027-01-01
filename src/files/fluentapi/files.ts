@@ -583,6 +583,15 @@ const modulePatterns = (patterns: Pattern[]): Filter[] => {
 			"matching() needs at least one pattern, for example matching('kysely') or matching('node:*')."
 		);
 	}
+	// Module names are package names or built-ins, which start with none of these
+	const path = patterns.find(
+		(pattern) => typeof pattern === 'string' && /^[./#]/.test(pattern)
+	);
+	if (path !== undefined) {
+		throw new UserError(
+			`matching('${String(path)}') names a path, which no external module matches. External modules are matched by package name or built-in, for example matching('kysely'), matching('@acme/*') or matching('node:*'). Rules on the files of the project are dependOnFiles() and transitivelyDependOnFiles().`
+		);
+	}
 	return patterns.map((pattern) => RegexFactory.pathMatcher(pattern));
 };
 

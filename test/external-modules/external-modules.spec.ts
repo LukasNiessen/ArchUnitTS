@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Checkable, describeRule, projectFiles } from '../..';
+import { Checkable, describeRule, projectFiles, UserError } from '../..';
 import { EmptyTestViolation } from '../../src/common/assertion';
 import { ViolatingExternalModuleDependency } from '../../src/files/assertion';
 import { ResultFactory, ViolationFactory } from '../../src/testing/common';
@@ -305,6 +305,27 @@ describe('external modules', () => {
 					.matching()
 			).toThrow('matching() needs at least one pattern');
 		});
+
+		it.each(['./packages/db/**', '/src/db.ts', '#internal/*'])(
+			'rejects the path %s, which no external module can match',
+			(pattern) => {
+				expect(() =>
+					projectFiles(project)
+						.inFolder('src/ui/**')
+						.shouldNot()
+						.dependOnExternalModules()
+						.matching('kysely', pattern)
+				).toThrow(`matching('${pattern}') names a path`);
+				expect(() =>
+					projectFiles(project)
+						.inFolder('src/ui/**')
+						.should()
+						.onlyDependOnExternalModules()
+						.matching('kysely')
+						.matching(pattern)
+				).toThrow(UserError);
+			}
+		);
 	});
 
 	describe('package.json', () => {
