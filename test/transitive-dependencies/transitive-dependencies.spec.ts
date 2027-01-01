@@ -1,9 +1,9 @@
 import path from 'path';
-import { minimatch } from 'minimatch';
 import { projectFiles, describeRule, Checkable } from '../..';
 import { EmptyTestViolation } from '../../src/common/assertion';
 import { ViolatingTransitiveDependency } from '../../src/files/assertion';
 import { ResultFactory, ViolationFactory } from '../../src/testing/common';
+import { globToRegExp } from '../../src/common/glob';
 
 /*
  * src/domain/order.ts  → src/shared/index.ts (barrel) → src/infra/db.ts → src/infra/pool.ts
@@ -167,9 +167,9 @@ describe('transitively depend on files', () => {
 					'',
 					"Rule:     files in folder 'src/domain/**' except '*.mock.ts' should not transitively depend on files in folder 'src/infra/**'",
 					'Because:  the domain stays independent of the database',
-					`Compiled: 'src/domain/**' = ${minimatch.makeRe('src/domain/**')}`,
-					`          '*.mock.ts' = ${minimatch.makeRe('*.mock.ts')}`,
-					`          'src/infra/**' = ${minimatch.makeRe('src/infra/**')}`,
+					`Compiled: 'src/domain/**' = ${globToRegExp('src/domain/**')}`,
+					`          '*.mock.ts' = ${globToRegExp('*.mock.ts')}`,
+					`          'src/infra/**' = ${globToRegExp('src/infra/**')}`,
 					'',
 					`1. ${P}src/domain/direct.ts:1:1 → ${P}src/infra/db.ts   import '../infra/db'`,
 					`2. ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
