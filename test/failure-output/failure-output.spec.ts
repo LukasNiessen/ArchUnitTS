@@ -489,6 +489,38 @@ describe('failure output', () => {
 		);
 	});
 
+	it('empty test of a distance rule: the folder is a glob', async () => {
+		const rule = metrics(project)
+			.distance()
+			.inFolder('src/domain/**')
+			.notInZoneOfPain();
+
+		expect(await failureMessage(rule)).toBe(
+			[
+				'Architecture rule failed with 1 violation',
+				'',
+				"Rule:     files in folder 'src/domain/**' should not be in the zone of pain",
+				'',
+				"1. Empty test: no file with a class or interface matches 'src/domain/**' (the files this rule checks), so it checks nothing.",
+				'   This check is deliberate: a rule that selects no files with classes or interfaces always passes and protects nothing.',
+				"   distance().inFolder() matches a part of the file path, not a glob, so 'src/domain/**' selects no file: write 'src/domain' instead.",
+				'   If the selection is meant to be empty, or you have another clear reason, you can turn this check off with { allowEmptyTests: true }.',
+			].join('\n')
+		);
+	});
+
+	it('empty test of a distance rule: the file is a glob', async () => {
+		const rule = metrics(project)
+			.distance()
+			.forFile('*-service.ts')
+			.abstractness()
+			.shouldBeAbove(0.5);
+
+		expect(await failureMessage(rule)).toContain(
+			"   distance().forFile() matches a part of the file path, not a glob, so '*-service.ts' selects no file: write it without wildcards."
+		);
+	});
+
 	it('empty test of a zone rule in a project without classes or interfaces', async () => {
 		const rule = metrics(projectWithoutTypes).distance().notInZoneOfPain();
 

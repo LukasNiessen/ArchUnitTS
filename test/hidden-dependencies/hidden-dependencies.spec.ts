@@ -7,7 +7,7 @@ import { Edge } from '../../src/common/extraction/graph';
 /**
  * Dependencies that are easy to miss: they do not use a top-level `import` statement.
  * They count by default; `extendedDependencies: false` goes back to the graph of
- * ArchUnitTS 2.6 and earlier, which only has the import declarations.
+ * ArchUnitTS 2.x, which only has the import declarations.
  */
 describe('hidden dependencies', () => {
 	const tsConfig = path.join(__dirname, 'project', 'tsconfig.json');
@@ -225,7 +225,7 @@ describe('hidden dependencies', () => {
 	});
 
 	describe('with extendedDependencies: false', () => {
-		it('only import declarations are dependencies, as in ArchUnitTS 2.6', async () => {
+		it('only import declarations are dependencies, as in ArchUnitTS 2.x', async () => {
 			// Not here: the re-exports in src/shared and src/catalog, the import() in
 			// src/cycle, the require() in src/legacy, the import('../db/db').Row in
 			// src/types and the import-equals declaration in src/import-equals.
@@ -256,7 +256,7 @@ describe('hidden dependencies', () => {
 			['a require() call', 'src/legacy/**'],
 			["an import('…').Type reference", 'src/types/**'],
 			['an import-equals declaration', 'src/import-equals/**'],
-		])('a rule passes as in ArchUnitTS 2.6 for %s', async (_kind, folder) => {
+		])('a rule passes as in ArchUnitTS 2.x for %s', async (_kind, folder) => {
 			const violations = await projectFiles(tsConfig)
 				.inFolder(folder)
 				.shouldNot()
@@ -267,7 +267,7 @@ describe('hidden dependencies', () => {
 			expect(violations).toEqual([]);
 		});
 
-		it('a cycle rule passes as in ArchUnitTS 2.6 for cycles through a lazy import or a barrel', async () => {
+		it('a cycle rule passes as in ArchUnitTS 2.x for cycles through a lazy import or a barrel', async () => {
 			for (const folder of ['src/cycle/**', 'src/catalog/**']) {
 				const violations = await projectFiles(tsConfig)
 					.inFolder(folder)

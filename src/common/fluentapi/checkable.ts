@@ -28,7 +28,7 @@ export interface CheckOptions {
 	 * file.
 	 *
 	 * Set it to `false` to count only top-level `import ... from './x'` and
-	 * `import './x'` declarations, the graph of ArchUnitTS 2.6 and earlier. Rules then
+	 * `import './x'` declarations, the graph of ArchUnitTS 2.x. Rules then
 	 * miss dependencies that go through a barrel file, a lazy import or `require()`.
 	 */
 	extendedDependencies?: boolean;

@@ -284,6 +284,16 @@ If you're not using Jest, Vitest or Jasmine, we do not have special syntax suppo
 
 https://github.com/user-attachments/assets/426f7b47-5157-4e92-98a3-f5ab4f7a388a
 
+## ⬆️ Upgrading From 2.x
+
+ArchUnitTS 3.0 closes gaps where a rule passed although the code broke it. After updating, some rules can fail: each failure points to a real dependency or to a pattern that never selected anything.
+
+- **Every kind of dependency counts.** Re-exports and barrel files, `import()`, `require()`, `import x = require()` and `import('x').Type` now count in dependency, cycle and slice rules, in the dependency metrics and in `projectGraph()`. Cycle rules can find more cycles. Fix the code, as the failure message suggests. `{ extendedDependencies: false }` restores the 2.x graph.
+- **Workspace packages are part of the project.** An import of another workspace package by name, such as `@acme/db`, is a dependency on that package's files, so cycle and slice rules see it. The same holds for packages added with `npm link`. Packages in `node_modules` stay external.
+- **Slice names are whole folder names.** `definedBy('src/(**)')` puts `src/user-profile/x.ts` into the slice `user-profile`, no longer `user`. A rule that names a cut-off slice fails as an empty test that lists the slice names.
+- **`*` outside `(**)` throws** in slice patterns, for example `definedBy('src/**/(**)')`. The message suggests the pattern to use, here `src/(**)/`.
+- **More empty tests.** Cycle, slice, Nx and distance rules fail when their patterns select nothing. Correct the pattern, remove the rule, or pass `{ allowEmptyTests: true }` if the selection is meant to be empty. `distance().inFolder()` and `forFile()` match a part of the path, not a glob: write `'src/domain'`, not `'src/domain/**'`.
+
 ## 🐹 Use Cases
 
 Many common uses cases are covered in our examples folder. Note that they are not fully working repositories but code snippets. Here is an overview.
@@ -876,7 +886,7 @@ extraction when a referenced TypeScript config is broken.
   },
   // if your rule 'passes' because it 'passed' zero files, the test normally fails. You can turn this off by setting this true
   allowEmptyTests: true,
-  // count only top-level import declarations as dependencies, as ArchUnitTS 2.6 and earlier did (default: true, every reference counts)
+  // count only top-level import declarations as dependencies, as ArchUnitTS 2.x did (default: true, every reference counts)
   extendedDependencies: false,
   // skip unreadable or invalid referenced tsconfigs; this can produce an incomplete dependency graph
   ignoreReferencedConfigErrors: true,
@@ -978,7 +988,7 @@ A file depends on what its `import ... from './x'` and `import './x'` declaratio
 - `import('./x')` and `require('./x')` anywhere in a file, for example inside a function
 - inline type references: `import('./x').Type`
 
-Up to ArchUnitTS 2.6, these counted only with `{ extendedDependencies: true }`, so a rule passed when a dependency went through a barrel file, a lazy `import()` or `require()`. After updating, such a rule fails: the dependency is real, so fix the code, as the failure message suggests.
+In ArchUnitTS 2.x, these counted only with `{ extendedDependencies: true }`, so a rule passed when a dependency went through a barrel file, a lazy `import()` or `require()`. After updating, such a rule fails: the dependency is real, so fix the code, as the failure message suggests.
 
 To go back to the import declarations only, for example to update step by step, pass `false`:
 
@@ -1750,7 +1760,9 @@ Yes! While ArchUnitTS is built for TypeScript, it works with JavaScript projects
 
 **Q: Does ArchUnitTS see dependencies between the packages of a monorepo?**
 
-Yes, for npm, pnpm and yarn workspaces whose packages are part of the tsconfig you check. An import by package name, such as `import { db } from '@acme/db'`, resolves to that package's files, even though the package manager links it through `node_modules`. These files belong to the project like any other, so dependency, cycle and slice rules see the import, for example `projectSlices().definedBy('packages/(**)/')`. Up to ArchUnitTS 2.6, such imports counted as external, and cycle and slice rules ignored them.
+Yes, for npm, pnpm and yarn workspaces whose packages are part of the tsconfig you check. An import by package name, such as `import { db } from '@acme/db'`, resolves to that package's files, even though the package manager links it through `node_modules`. These files belong to the project like any other, so dependency, cycle and slice rules see the import, for example `projectSlices().definedBy('packages/(**)/')`. In ArchUnitTS 2.x, such imports counted as external, and cycle and slice rules ignored them.
+
+The import resolves as TypeScript resolves it: to the file that `types`, `main` or `exports` in the package's `package.json` names. When that is the build output, such as `dist/index.d.ts`, the dependency points to that file, so a rule about `packages/db/src/**` does not see it, and before the build nothing resolves and no rule sees the import. To check the source files, map the package to its source with `paths` in the tsconfig you check (`"@acme/db": ["packages/db/src/index.ts"]`), or let `types` name the source.
 
 **Q: How do I handle false positives in architecture rules?**
 
@@ -1826,4 +1838,4 @@ This project is under the **MIT** license.
 
 ### Special Note on Cycle-Free Checks
 
-A cycle rule is an empty test when no file matches its patterns. A file counts even when none of its dependencies stays inside the selection: folder A contains one file that only depends on folder B, so `.inFolder('A/**').should().haveNoCycles()` finds no cycle in A and passes. A typo such as `.inFolder('AA/**')` fails. Up to ArchUnitTS 2.6, cycle rules failed as empty tests only when the project had no files at all, so a typo in the folder passed.
+A cycle rule is an empty test when no file matches its patterns. A file counts even when none of its dependencies stays inside the selection: folder A contains one file that only depends on folder B, so `.inFolder('A/**').should().haveNoCycles()` finds no cycle in A and passes. A typo such as `.inFolder('AA/**')` fails. In ArchUnitTS 2.x, cycle rules failed as empty tests only when the project had no files at all, so a typo in the folder passed.
