@@ -171,10 +171,19 @@ describe('transitively depend on files', () => {
 				.inFolder('src/infra/**')
 				.inPath('src/infra/db.ts');
 			const byFolder = fromDomain().withName('*.ts').inFolder('src/infra/**');
+			// A later filter narrows the earlier ones down, it does not replace them
+			const nameThenPath = fromDomain()
+				.withName('pool.ts')
+				.inPath(/^src\/infra\//);
+			const nameThenFolder = fromDomain()
+				.withName('db.ts')
+				.inFolder('src/infra/**');
 			const noFile = fromDomain().inFolder('src/infra/**').withName('format.ts');
 
 			expect(chains(await byName.check())).toEqual(toPool);
 			expect(chains(await byPath.check())).toEqual(toDb);
+			expect(chains(await nameThenPath.check())).toEqual(toPool);
+			expect(chains(await nameThenFolder.check())).toEqual(toDb);
 			expect(chains(await byFolder.check())).toEqual(
 				chains(await domainShouldNotReachInfra().check())
 			);
@@ -185,17 +194,26 @@ describe('transitively depend on files', () => {
 		});
 
 		it('chained filters appear in the rule and keep its reason', () => {
+			const reason = 'the domain stays independent of the database';
 			const rule = fromDomain()
 				.inFolder('src/infra/**')
-				.because('the domain stays independent of the database')
+				.because(reason)
 				.withName('pool.ts');
+			const thenPath = fromDomain()
+				.withName('pool.ts')
+				.because(reason)
+				.inPath('src/infra/pool.ts');
+			const thenFolder = fromDomain()
+				.withName('pool.ts')
+				.because(reason)
+				.inFolder('src/infra/**');
 
 			expect(describeRule(rule)?.rule).toBe(
 				"files in folder 'src/domain/**' except '*.mock.ts' should not transitively depend on files in folder 'src/infra/**' and with name 'pool.ts'"
 			);
-			expect(describeRule(rule)?.reason).toBe(
-				'the domain stays independent of the database'
-			);
+			for (const chained of [rule, thenPath, thenFolder]) {
+				expect(describeRule(chained)?.reason).toBe(reason);
+			}
 		});
 	});
 
@@ -252,9 +270,8 @@ describe('transitively depend on files', () => {
 					`          'src/infra/**' = ${globToRegExp('src/infra/**')}`,
 					'',
 					`1. ${P}src/domain/direct.ts:1:1 → ${P}src/infra/db.ts   import '../infra/db'`,
-					// A step with two imports: once, its imports under it
-					`2. ${P}src/domain/long.ts → ${P}src/shared/short.ts`,
-					`     ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
+					// A step with two imports: the first one, the second under it
+					`2. ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
 					`     ${P}src/domain/long.ts:7:9 → ${P}src/shared/short.ts   import('../shared/short')`,
 					`   ${P}src/shared/short.ts:1:1 → ${P}src/infra/pool.ts   import '../infra/pool'`,
 					`3. ${P}src/domain/order.ts:1:1 → ${P}src/shared/index.ts   import '../shared'`,

@@ -80,6 +80,36 @@ describe('gatherTransitiveDependencyViolations', () => {
 		expect(check([...dependencies].reverse())).toEqual(['c > db', 'd > m1 > db']);
 	});
 
+	it('of equally near forbidden files behind the first step, reports the one first by path, whatever the order of the edges', () => {
+		const dependencies = ['d > m', 'm > pool', 'm > db'];
+		const check = (edges: string[]) =>
+			chains(
+				gatherTransitiveDependencyViolations(
+					graph(...edges),
+					inPath(/^d$/),
+					inPath(/^(db|pool)$/)
+				)
+			);
+
+		expect(check(dependencies)).toEqual(['d > m > db']);
+		expect(check([...dependencies].reverse())).toEqual(['d > m > db']);
+	});
+
+	it('of equally short ways on from a step, takes the next step first by path, whatever the order of the edges', () => {
+		const dependencies = ['d > m', 'm > x2', 'm > x1', 'x2 > db', 'x1 > db'];
+		const check = (edges: string[]) =>
+			chains(
+				gatherTransitiveDependencyViolations(
+					graph(...edges),
+					inPath(/^d$/),
+					inPath(/^db$/)
+				)
+			);
+
+		expect(check(dependencies)).toEqual(['d > m > x1 > db']);
+		expect(check([...dependencies].reverse())).toEqual(['d > m > x1 > db']);
+	});
+
 	it('does not go through another selected file, which is reported itself', () => {
 		const violations = gatherTransitiveDependencyViolations(
 			graph('a > b', 'b > db', 'e > b', 'e > m', 'm > n', 'n > db'),

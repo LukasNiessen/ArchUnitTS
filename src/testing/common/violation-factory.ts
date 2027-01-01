@@ -158,24 +158,24 @@ export class ViolationFactory {
 	}
 
 	/**
-	 * One line per step of a chain. A step with several imports is shown once, with its
-	 * imports indented under it, so that they do not look like more steps.
+	 * One line per step of a chain. A step with several imports shows its first import,
+	 * with the others indented under it, so that they do not look like more steps and
+	 * the violation still starts with `path:line:col`.
 	 */
 	private static chain(
 		steps: ProjectedEdge[],
 		inProject: (file: string) => string
 	): string {
 		return steps
-			.flatMap((step) =>
-				step.cumulatedEdges.length > 1
+			.flatMap((step) => {
+				const [first, ...others] = step.cumulatedEdges;
+				return first !== undefined && others.length > 0
 					? [
-							`${ColorUtils.blue(inProject(step.sourceLabel))} ${ColorUtils.gray('→')} ${ColorUtils.blue(inProject(step.targetLabel))}`,
-							...step.cumulatedEdges.map(
-								(edge) => `  ${this.edge(edge, inProject)}`
-							),
+							this.edge(first, inProject),
+							...others.map((edge) => `  ${this.edge(edge, inProject)}`),
 						]
-					: [this.projectedEdges([step], inProject)]
-			)
+					: [this.projectedEdges([step], inProject)];
+			})
 			.join('\n');
 	}
 

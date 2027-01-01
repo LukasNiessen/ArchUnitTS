@@ -412,7 +412,7 @@ it('the domain should not reach the database, not even through other files', asy
    src/shared/index.ts:2:1 → src/infra/db.ts   export from '../infra/db'
 ```
 
-A step with several imports is shown once, with its imports indented under it. A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains. If a file reaches more forbidden files, the next one shows up once this chain is cut.
+A step with several imports shows the first one, with the others indented under it. A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains. If a file reaches more forbidden files, the next one shows up once this chain is cut.
 
 ### External Modules and package.json
 
