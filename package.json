@@ -1,6 +1,6 @@
 {
 	"name": "archunit",
-	"version": "2.6.0",
+	"version": "2.7.2",
 	"description": "ArchUnit TypeScript is an architecture testing library, to specify and assert architecture rules in your TypeScript app",
 	"keywords": [
 		"architecture",
@@ -65,7 +65,7 @@
 	"scripts": {
 		"lint": "eslint src",
 		"clean": "rimraf dist",
-		"build": "npm run clean && tsc",
+		"build": "npm run clean && tsc && node scripts/copy-vitest-types.js",
 		"docs": "typedoc --options typedoc.json && cp assets/logo-rounded.png docs/assets/logo-rounded.png",
 		"docs:watch": "typedoc --options typedoc.json --watch",
 		"docs:serve": "npm run docs && npx --yes serve docs",
@@ -74,6 +74,7 @@
 		"test": "jest logging.spec.ts --no-cache --coverage=false && jest --testPathIgnorePatterns=logging\\.spec\\.ts --no-cache",
 		"test:watch": "jest --watch --no-cache",
 		"test:clear": "jest --clearCache",
+		"test:vitest-compatibility": "npm run build && node compatibility/vitest/check.js",
 		"test:prod": "npm run lint && npm run test -- --coverage --no-cache"
 	},
 	"jest": {
@@ -94,6 +95,7 @@
 			]
 		},
 		"testRegex": "(/(test|src)/.*\\.(test|spec))\\.(ts|tsx)$",
+		"resolver": "./scripts/jest-resolver.js",
 		"moduleFileExtensions": [
 			"ts",
 			"tsx",
@@ -101,7 +103,8 @@
 		],
 		"coveragePathIgnorePatterns": [
 			"/node_modules/",
-			"/test/"
+			"/test/",
+			"/dist/"
 		],
 		"coverageThreshold": {
 			"global": {
@@ -119,6 +122,7 @@
 		"@semantic-release/git": "^10.0.1",
 		"@types/jest": "^29.5.14",
 		"@types/node": "^25.5.0",
+		"@types/picomatch": "^4.0.3",
 		"@typescript-eslint/eslint-plugin": "^8.58.0",
 		"@typescript-eslint/parser": "^8.58.0",
 		"colors": "^1.4.0",
@@ -141,13 +145,13 @@
 	},
 	"dependencies": {
 		"@zerollup/ts-helpers": "^1.7.18",
-		"minimatch": "^10.0.1",
+		"picomatch": "^4.0.7",
 		"plantuml-parser": "^0.4.0",
 		"typescript": "^5.9.3"
 	},
 	"overrides": {
 		"@babel/core": "7.29.6",
 		"@sigstore/core": "3.2.1",
-		"js-yaml": "4.2.0"
+		"js-yaml": "^4.3.2"
 	}
 }

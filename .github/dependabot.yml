@@ -1,11 +1,13 @@
 version: 2
+# Commits are chore, not fix: semantic-release turns every fix: commit into an npm release,
+# but these bumps only touch package-lock.json or CI, which npm users never install.
 updates:
     - package-ecosystem: 'npm'
       directory: '/'
       schedule:
           interval: 'weekly'
       commit-message:
-          prefix: 'fix'
+          prefix: 'chore'
           include: 'scope'
       labels:
           - 'dependencies'
@@ -28,7 +30,7 @@ updates:
       schedule:
           interval: 'weekly'
       commit-message:
-          prefix: 'fix'
+          prefix: 'chore'
           include: 'scope'
       labels:
           - 'dependencies'

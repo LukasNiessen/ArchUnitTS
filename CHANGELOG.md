@@ -1,3 +1,64 @@
+## [2.7.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.1...v2.7.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* include anonymous classes in metrics extraction ([07393c7](https://github.com/LukasNiessen/ArchUnitTS/commit/07393c7480756b1098ccdce6698c65b0f0d9d8a3))
+
+## [2.7.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.7.0...v2.7.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** compile globs with picomatch instead of minimatch 10 ([#147](https://github.com/LukasNiessen/ArchUnitTS/issues/147)) ([e1f4f60](https://github.com/LukasNiessen/ArchUnitTS/commit/e1f4f60a8853f16860f5957e62b48d65ce41449b))
+
+# [2.7.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.4...v2.7.0) (2026-12-27)
+
+
+### Features
+
+* add junit xml architecture reports ([#130](https://github.com/LukasNiessen/ArchUnitTS/issues/130)) ([1bce1d8](https://github.com/LukasNiessen/ArchUnitTS/commit/1bce1d87d20fa42fb29b34ae72ca821aa26786ef))
+
+## [2.6.4](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.3...v2.6.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **metrics:** count static fields read through the class name ([29649f8](https://github.com/LukasNiessen/ArchUnitTS/commit/29649f8941bceedcde8bb0829579edbebfb7e1df))
+* **metrics:** only count this-based field accesses in LCOM96b ([bfb7f91](https://github.com/LukasNiessen/ArchUnitTS/commit/bfb7f91b4c82cd3cfcaba744ec40aeb888992126))
+
+## [2.6.3](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.2...v2.6.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* key the graph cache on the absolute tsconfig path ([99b53f8](https://github.com/LukasNiessen/ArchUnitTS/commit/99b53f88e3c2f61d440a8c7b814d8c225dc4e1cc))
+
+
+### Performance Improvements
+
+* compute the relative path of each file once ([443d5f1](https://github.com/LukasNiessen/ArchUnitTS/commit/443d5f1287e46638e204116ec8c41aad1134b10b))
+* copy import specifiers out of the source texts ([0e6d9f4](https://github.com/LukasNiessen/ArchUnitTS/commit/0e6d9f4bf644ac9cdce04786a8b7f48de4b0fd15))
+* look up matching edges in sets in dependency rules ([6608a03](https://github.com/LukasNiessen/ArchUnitTS/commit/6608a03ae6d08006545aa7d57979ff80054e35b2))
+* project edges and nodes in linear time ([536c4d2](https://github.com/LukasNiessen/ArchUnitTS/commit/536c4d27795c8d30987d2d2ad8f8ce602c71bd5d)), closes [LukasNiessen/ArchUnitTS#115](https://github.com/LukasNiessen/ArchUnitTS/issues/115)
+* release each syntax tree once TypeScript has read its imports ([0f9529f](https://github.com/LukasNiessen/ArchUnitTS/commit/0f9529f1908d06d228b74ccb1b1e72e3149bdd86))
+* resolve imports with a shared module resolution cache ([5a50aa6](https://github.com/LukasNiessen/ArchUnitTS/commit/5a50aa6c57cdfeeb239b85250bdbae220859807a))
+
+## [2.6.2](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.1...v2.6.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **vitest:** support matcher types in Vitest 4 and 5 ([#119](https://github.com/LukasNiessen/ArchUnitTS/issues/119)) ([15ea755](https://github.com/LukasNiessen/ArchUnitTS/commit/15ea7553736c74be1af000c0f36962cbe41dd28d))
+
+## [2.6.1](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.6.0...v2.6.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* index projected edges by label pair so projectEdges is linear ([e9b3000](https://github.com/LukasNiessen/ArchUnitTS/commit/e9b300045da63e6e3e68b3228e8803668bf30187))
+* **metrics:** resolve fields declared after methods ([9fbbe77](https://github.com/LukasNiessen/ArchUnitTS/commit/9fbbe77a0b465b67c2e6c47a408385a95891de98))
+
 # [2.6.0](https://github.com/LukasNiessen/ArchUnitTS/compare/v2.5.5...v2.6.0) (2026-12-21)
 
 

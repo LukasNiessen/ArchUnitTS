@@ -193,6 +193,17 @@ await expect(rule).toPassAsync();
 
 ArchUnitTS implements several optimizations for large codebases including caching and lazy loading.
 
+### Large Codebases
+
+Extraction handles repositories the size of vscode (12,000 files, 173,000 dependencies) with Node's default memory limit:
+
+- **Syntax trees are released early.** A TypeScript program finds the files to analyze, so the set of files is exactly the compiler's: declarations in `node_modules`, `@types`, triple-slash references and files outside `include` that imports lead to. But a program keeps the syntax tree of every file it parses, about 5 GB for vscode. `scanSourceFiles` (`src/common/extraction/scan-source-files.ts`) sees the program parse each file through the compiler host. Once the program has read a file's imports, it collects the file's module references and drops the file's statements. Peak memory for vscode went from 6.2 GB to 1.5 GB.
+- **Module resolution is cached**, with one cache per set of compiler options, as the compiler does itself.
+- **The cached graph keeps only what it needs.** Import specifiers are copied out of the source texts, and all edges of a file share one string for its path.
+- **Rules take time in proportion to the graph.** Grouping edges by label or by file uses maps instead of searching the graph again for every edge.
+
+The graph is cached in memory for the rest of the process, per absolute tsconfig path and graph option. Test runners that load each test file with a fresh module registry, like Jest, start every test file with an empty cache: keep the architecture rules of a project in one test file so its graph is extracted once. There is deliberately no cache on disk. Whether a stored graph is still right depends on every source file, every `package.json` and tsconfig involved, and on files that did not exist when it was stored. A stale graph could let a rule pass that should fail.
+
 ### All Files Inclusion
 
 ArchUnitTS ensures that **all project files** appear in the dependency graph, even if they don't import other project files. This is achieved by adding self-referencing edges for every file in the project.

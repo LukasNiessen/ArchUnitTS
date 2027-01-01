@@ -27,17 +27,17 @@ describe('matchingFiles', () => {
 			);
 			expect(violations).toEqual([
 				{
-					checkPattern: '^z$',
+					checkPattern: '^(?:z)$',
 					projectedNode: { label: 'good/az', incoming: [], outgoing: [] },
 					isNegated: false,
 				},
 				{
-					checkPattern: '^z$',
+					checkPattern: '^(?:z)$',
 					projectedNode: { label: 'good/bz', incoming: [], outgoing: [] },
 					isNegated: false,
 				},
 				{
-					checkPattern: '^z$',
+					checkPattern: '^(?:z)$',
 					projectedNode: { label: 'good/cz', incoming: [], outgoing: [] },
 					isNegated: false,
 				},

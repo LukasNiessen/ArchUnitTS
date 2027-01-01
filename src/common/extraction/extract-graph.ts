@@ -5,7 +5,8 @@ import { Edge } from './graph';
 import { TechnicalError } from '../error/errors';
 import { isInNodeModules, normalizeWindowsPaths } from '../util/path-utils';
 import { ImportPathsResolver } from '@zerollup/ts-helpers';
-import { collectModuleReferences } from './module-references';
+import { collectModuleReferences, ModuleReference } from './module-references';
+import { scanSourceFiles } from './scan-source-files';
 import {
 	classifyExternalModule,
 	ExternalModuleReference,
@@ -215,12 +216,11 @@ const formatDiagnostic = (diagnostic: ts.Diagnostic): string =>
 
 const graphCache: Map<string, Promise<Edge[]>> = new Map();
 
-const graphCacheKey = (
-	configFileName: string | undefined,
-	options: CheckOptions | undefined
-): string =>
+const graphCacheKey = (configFile: string, options: CheckOptions | undefined): string =>
 	JSON.stringify([
-		configFileName,
+		// Absolute: a relative path, or none at all, names another project as soon as the
+		// working directory changes.
+		path.resolve(configFile),
 		options?.ignoreReferencedConfigErrors ?? false,
 		options?.extendedDependencies !== false,
 	]);
@@ -248,7 +248,14 @@ export const extractGraph = async (
 		clearGraphCache();
 	}
 
-	const cacheKey = graphCacheKey(configFileName, options);
+	const configFile = configFileName ?? guessLocationOfTsconfig(options);
+	if (!configFile) {
+		const error = 'Could not find configuration path';
+		logger?.error(options?.logging, error);
+		throw new TechnicalError(error);
+	}
+
+	const cacheKey = graphCacheKey(configFile, options);
 	const cachedResult = graphCache.get(cacheKey);
 	if (cachedResult) {
 		logger?.debug(options?.logging, 'Using cached graph extraction result');
@@ -256,7 +263,7 @@ export const extractGraph = async (
 	}
 
 	logger?.debug(options?.logging, 'No cached result found, computing new graph');
-	const computedResult = extractGraphUncached(configFileName, options);
+	const computedResult = extractGraphUncached(configFile, options);
 	graphCache.set(cacheKey, computedResult);
 	const result = await computedResult;
 	logger?.info(
@@ -267,17 +274,10 @@ export const extractGraph = async (
 };
 
 const extractGraphUncached = async (
-	configFileName?: string,
+	configFile: string,
 	options?: CheckOptions
 ): Promise<Edge[]> => {
 	logger?.debug(options?.logging, 'Starting uncached graph extraction');
-
-	const configFile = configFileName ?? guessLocationOfTsconfig(options);
-	if (!configFile) {
-		const error = 'Could not find configuration path';
-		logger?.error(options?.logging, error);
-		throw new TechnicalError(error);
-	}
 
 	logger?.info(options?.logging, `Using TypeScript config file: ${configFile}`);
 
@@ -292,21 +292,70 @@ const extractGraphUncached = async (
 	const rootDir = projectRootOf(configFile) as string;
 	logger?.info(options?.logging, `Project root directory: ${rootDir}`);
 
+	// Computed once per file: the edges then share one path string per file instead of
+	// each keeping its own (346,000 strings in the cached graph of vscode).
+	const relativePaths = new Map<string, string>();
+	const relativeToRoot = (fileName: string): string => {
+		let relativePath = relativePaths.get(fileName);
+		if (relativePath === undefined) {
+			relativePath = path.relative(rootDir, fileName);
+			relativePaths.set(fileName, relativePath);
+		}
+		return relativePath;
+	};
+
 	const compilerHost = ts.createCompilerHost(parsedConfig);
 	logger?.debug(options?.logging, 'Created TypeScript compiler host');
+
+	// One module resolution cache per compiler options, as TypeScript's own program has.
+	// Resolving each import from scratch looked up the same directories and package.json
+	// files again for every file (168,000 imports in vscode).
+	const resolutionCaches = new Map<CompilerOptions, ts.ModuleResolutionCache>();
+	const resolveModule = (
+		moduleName: string,
+		containingFile: string,
+		compilerOptions: CompilerOptions
+	): ts.ResolvedModuleFull | undefined => {
+		let cache = resolutionCaches.get(compilerOptions);
+		if (cache === undefined) {
+			cache = ts.createModuleResolutionCache(
+				compilerHost.getCurrentDirectory(),
+				(fileName) => compilerHost.getCanonicalFileName(fileName),
+				compilerOptions
+			);
+			resolutionCaches.set(compilerOptions, cache);
+		}
+		return ts.resolveModuleName(
+			moduleName,
+			containingFile,
+			compilerOptions,
+			compilerHost,
+			cache
+		).resolvedModule;
+	};
 
 	const files = [
 		...new Set(configContexts.flatMap((context) => context.parsedConfig.fileNames)),
 	];
 
-	logger?.debug(options?.logging, 'Creating TypeScript program');
-	const program = ts.createProgram({
-		rootNames: files,
-		options: parsedConfig,
-		host: compilerHost,
-	});
+	const referencesOf = (sourceFile: ts.SourceFile): ModuleReference[] => {
+		const isProjectFile = !sourceFile.fileName.includes('node_modules');
 
-	const sourceFiles = program.getSourceFiles();
+		// Project files are searched completely: re-exports, import-equals, dynamic
+		// imports, require() and inline type imports count, not only top-level import
+		// declarations. `extendedDependencies: false` goes back to the import
+		// declarations only. Files outside the project (node_modules, TypeScript's lib
+		// files) always keep the cheap top-level import scan.
+		return collectModuleReferences(sourceFile, {
+			complete: isProjectFile && options?.extendedDependencies !== false,
+		});
+	};
+
+	// The files of the TypeScript program with their references, collected while the
+	// program is created so that it never has to hold all syntax trees at once.
+	logger?.debug(options?.logging, 'Creating TypeScript program');
+	const sourceFiles = scanSourceFiles(files, parsedConfig, compilerHost, referencesOf);
+
 	logger?.info(
 		options?.logging,
 		`TypeScript program created with ${sourceFiles.length} source files`
@@ -338,7 +387,7 @@ const extractGraphUncached = async (
 
 	logger?.debug(options?.logging, 'Starting import analysis');
 
-	for (const sourceFile of program.getSourceFiles()) {
+	for (const sourceFile of sourceFiles) {
 		const isProjectFile = !sourceFile.fileName.includes('node_modules');
 		const sourceConfigs = configContexts.filter((context) =>
 			context.fileNames.has(normalizeFileIdentity(sourceFile.fileName))
@@ -356,21 +405,9 @@ const extractGraphUncached = async (
 			);
 		}
 
-		// Project files are searched completely: re-exports, import-equals, dynamic
-		// imports, require() and inline type imports count, not only top-level import
-		// declarations. `extendedDependencies: false` goes back to the import
-		// declarations only. Files outside the project (node_modules, TypeScript's lib
-		// files) always keep the cheap top-level import scan.
-		const references = collectModuleReferences(sourceFile, {
-			complete: isProjectFile && options?.extendedDependencies !== false,
-		});
-
-		for (const reference of references) {
+		for (const reference of sourceFile.references) {
 			try {
-				const normalizedSourceFileName = path.relative(
-					rootDir,
-					sourceFile.fileName
-				);
+				const normalizedSourceFileName = relativeToRoot(sourceFile.fileName);
 
 				const module = reference.specifier;
 
@@ -385,12 +422,11 @@ const extractGraphUncached = async (
 				const resolvedModules = new Map<string, ts.ResolvedModuleFull>();
 				for (const compilerOptions of sourceCompilerOptions) {
 					try {
-						let resolvedModule = ts.resolveModuleName(
+						let resolvedModule = resolveModule(
 							module,
 							sourceFile.fileName,
-							compilerOptions,
-							compilerHost
-						).resolvedModule;
+							compilerOptions
+						);
 
 						if (resolvedModule === undefined) {
 							const resolver = new ImportPathsResolver(compilerOptions);
@@ -404,12 +440,11 @@ const extractGraphUncached = async (
 									options?.logging,
 									`Import path resolved from "${module}" to "${bestGuess}"`
 								);
-								resolvedModule = ts.resolveModuleName(
+								resolvedModule = resolveModule(
 									bestGuess,
 									sourceFile.fileName,
-									compilerOptions,
-									compilerHost
-								).resolvedModule;
+									compilerOptions
+								);
 							}
 						}
 
@@ -460,10 +495,7 @@ const extractGraphUncached = async (
 
 				for (const resolvedModule of resolvedModules.values()) {
 					const { resolvedFileName, isExternalLibraryImport } = resolvedModule;
-					const normalizedTargetFileName = path.relative(
-						rootDir,
-						resolvedFileName
-					);
+					const normalizedTargetFileName = relativeToRoot(resolvedFileName);
 
 					logger?.debug(
 						options?.logging,
@@ -536,7 +568,7 @@ const extractGraphUncached = async (
 
 	for (const sourceFile of projectFiles) {
 		const normalizedFileName = normalizeWindowsPaths(
-			path.relative(rootDir, sourceFile.fileName)
+			relativeToRoot(sourceFile.fileName)
 		);
 
 		// Skip node_modules files if configured so
