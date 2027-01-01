@@ -233,7 +233,7 @@ describe('external modules', () => {
 			const violations = await projectFiles(project)
 				.inFolder('src/domain/**')
 				.should()
-				.dependOnExternalModules()
+				.onlyDependOnExternalModules()
 				.matching('node:fs')
 				.check();
 
@@ -255,13 +255,13 @@ describe('external modules', () => {
 			const unused = await projectFiles(project)
 				.inFolder('src/domain/**')
 				.should()
-				.dependOnExternalModules()
+				.onlyDependOnExternalModules()
 				.matching('node:fs', 'node:path', 'zod')
 				.check();
 			const typo = await projectFiles(project)
 				.inFolder('src/domain/**')
 				.should()
-				.dependOnExternalModules()
+				.onlyDependOnExternalModules()
 				.matching('node:fs', 'node:pth')
 				.check();
 
@@ -496,7 +496,7 @@ describe('external modules', () => {
 			const allowlist = projectFiles(project)
 				.inFolder('src/domain/**')
 				.should()
-				.dependOnExternalModules()
+				.onlyDependOnExternalModules()
 				.matching('node:fs');
 
 			expect(await failureMessage(dev)).toContain(

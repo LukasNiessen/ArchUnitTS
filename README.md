@@ -439,13 +439,13 @@ it('the domain should use only a few packages', async () => {
   const rule = projectFiles()
     .inFolder('src/domain/**')
     .should()
-    .dependOnExternalModules()
+    .onlyDependOnExternalModules()
     .matching('zod', 'date-fns');
   await expect(rule).toPassAsync();
 });
 ```
 
-An external module is an npm package, a workspace package used by its name, or a Node.js built-in. A pattern is matched against the package name (`'kysely'`, `'@nestjs/*'`) and against the import as written (`'lodash/fp'`). Built-ins are matched with and without `node:`: `'node:*'` matches `import 'fs'` and `import 'node:fs/promises'`, and `'fs'` matches both too. Path aliases from your tsconfig `paths` (`@app/*`) are files of your project, not external modules. With `shouldNot()`, the modules matching a pattern are forbidden; with `should()`, every other module is. A pattern does not have to match a module that is in use: you can forbid a package before anyone uses it, and a typo in an allowed pattern shows up as a violation on the import it was meant to allow. A typo in a forbidden pattern is not caught, though. The rule fails as an empty test when no file matches the selection.
+An external module is an npm package, a workspace package used by its name, or a Node.js built-in. A pattern is matched against the package name (`'kysely'`, `'@nestjs/*'`) and against the import as written (`'lodash/fp'`). Built-ins are matched with and without `node:`: `'node:*'` matches `import 'fs'` and `import 'node:fs/promises'`, and `'fs'` matches both too. Path aliases from your tsconfig `paths` (`@app/*`) are files of your project, not external modules. `shouldNot().dependOnExternalModules()` forbids the modules that match a pattern; `should().onlyDependOnExternalModules()` forbids every other module. Several patterns combine with OR, whether they are given to one `matching()` call or to chained ones: `matching('kysely').matching('pg')` is the same as `matching('kysely', 'pg')`. Chained file filters combine with AND: `.inFolder('src/**').withName('*.tsx')` selects the files that match both. A pattern does not have to match a module that is in use: you can forbid a package before anyone uses it, and a typo in an allowed pattern shows up as a violation on the import it was meant to allow. A typo in a forbidden pattern is not caught, though. The rule fails as an empty test when no file matches the selection.
 
 Two rules check imports against `package.json`:
 

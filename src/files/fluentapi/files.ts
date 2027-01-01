@@ -214,11 +214,11 @@ export class PositiveMatchPatternFileConditionBuilder {
 	 * projectFiles()
 	 *   .inFolder('src/domain/**')
 	 *   .should()
-	 *   .dependOnExternalModules()
+	 *   .onlyDependOnExternalModules()
 	 *   .matching('zod', 'date-fns');
 	 * ```
 	 */
-	public dependOnExternalModules(): ExternalModuleConditionBuilder {
+	public onlyDependOnExternalModules(): ExternalModuleConditionBuilder {
 		return new ExternalModuleConditionBuilder(this);
 	}
 
@@ -588,7 +588,8 @@ const modulePatterns = (patterns: Pattern[]): Filter[] => {
 
 /**
  * Selected files must not use the external modules that match one of the patterns
- * (`shouldNot()`), or may use only those (`should()`).
+ * (`shouldNot().dependOnExternalModules()`), or may use only those
+ * (`should().onlyDependOnExternalModules()`).
  */
 export class DependOnExternalModuleCondition extends ArchRule implements Checkable {
 	constructor(
@@ -599,7 +600,9 @@ export class DependOnExternalModuleCondition extends ArchRule implements Checkab
 	}
 
 	/**
-	 * More patterns: a module is selected when it matches any pattern.
+	 * More patterns: a module is selected when it matches any pattern, so chained
+	 * `matching()` calls combine with OR. Chained file filters, such as
+	 * `inFolder(...).withName(...)`, combine with AND.
 	 */
 	public matching(...patterns: Pattern[]): DependOnExternalModuleCondition {
 		return this.keepReason(
