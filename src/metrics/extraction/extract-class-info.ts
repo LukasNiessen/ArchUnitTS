@@ -234,6 +234,18 @@ export function extractClassInfo(
 	return classes;
 }
 
+function getClassName(node: ts.ClassDeclaration, filePath: string): string {
+	if (node.name) {
+		return node.name.text;
+	}
+	const isDefaultExport =
+		node.modifiers?.some(
+			(modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword
+		) ?? false;
+	const baseName = path.basename(filePath, path.extname(filePath));
+	return isDefaultExport ? `default (${baseName})` : `anonymous (${baseName})`;
+}
+
 function processSourceFile(
 	sourceFile: ts.SourceFile,
 	program: ts.Program,
@@ -249,9 +261,9 @@ function processSourceFile(
 
 	function visit(node: ts.Node): void {
 		// Find class declarations
-		if (ts.isClassDeclaration(node) && node.name) {
+		if (ts.isClassDeclaration(node)) {
 			classesFoundInFile++;
-			const className = node.name.text;
+			const className = getClassName(node, relativeFileName);
 			logger?.debug(options?.logging, `  Found class: ${className}`);
 
 			const classInfo: ClassInfo = {
@@ -265,9 +277,9 @@ function processSourceFile(
 			let methodCount = 0;
 			let fieldCount = 0;
 
-			// Process class members
+			// Collect class properties/fields first so methods can resolve fields
+			// declared later in the class
 			node.members.forEach((member) => {
-				// Find class properties/fields
 				if (ts.isPropertyDeclaration(member) && member.name) {
 					fieldCount++;
 					const fieldName = member.name.getText(sourceFile);
@@ -276,8 +288,10 @@ function processSourceFile(
 						accessedBy: [],
 					});
 				}
+			});
 
-				// Find class methods
+			// Process class methods
+			node.members.forEach((member) => {
 				if (ts.isMethodDeclaration(member) && member.name) {
 					methodCount++;
 					const methodName = member.name.getText(sourceFile);
@@ -292,7 +306,8 @@ function processSourceFile(
 						findFieldAccesses(
 							member.body,
 							classInfo.fields.map((f) => f.name),
-							accessedFields
+							accessedFields,
+							className
 						);
 
 						if (accessedFields.length > 0) {
@@ -331,9 +346,13 @@ function processSourceFile(
 	function findFieldAccesses(
 		node: ts.Node,
 		fields: string[],
-		accessedFields: string[]
+		accessedFields: string[],
+		className: string
 	): void {
-		if (ts.isPropertyAccessExpression(node)) {
+		if (
+			ts.isPropertyAccessExpression(node) &&
+			isOwnReceiver(node.expression, className)
+		) {
 			const propertyName = node.name.text;
 			if (fields.includes(propertyName)) {
 				if (!accessedFields.includes(propertyName)) {
@@ -345,7 +364,7 @@ function processSourceFile(
 		ts.isInterfaceDeclaration(node);
 
 		ts.forEachChild(node, (child) =>
-			findFieldAccesses(child, fields, accessedFields)
+			findFieldAccesses(child, fields, accessedFields, className)
 		);
 	}
 
@@ -444,8 +463,8 @@ function processSourceFileEnhanced(
 		}
 
 		// Find class declarations
-		if (ts.isClassDeclaration(node) && node.name) {
-			const className = node.name.text;
+		if (ts.isClassDeclaration(node)) {
+			const className = getClassName(node, sourceFile.fileName);
 			const isAbstract =
 				node.modifiers?.some(
 					(modifier) => modifier.kind === ts.SyntaxKind.AbstractKeyword
@@ -473,9 +492,9 @@ function processSourceFileEnhanced(
 				sourceFile: sourceFile,
 			};
 
-			// Process class members
+			// Collect class properties/fields first so methods can resolve fields
+			// declared later in the class
 			node.members.forEach((member) => {
-				// Find class properties/fields
 				if (ts.isPropertyDeclaration(member) && member.name) {
 					const fieldName = member.name.getText(sourceFile);
 					classInfo.fields.push({
@@ -483,8 +502,10 @@ function processSourceFileEnhanced(
 						accessedBy: [],
 					});
 				}
+			});
 
-				// Find class methods
+			// Process class methods
+			node.members.forEach((member) => {
 				if (ts.isMethodDeclaration(member) && member.name) {
 					const methodName = member.name.getText(sourceFile);
 					const isAbstractMethod =
@@ -502,7 +523,8 @@ function processSourceFileEnhanced(
 						findFieldAccessesInMethod(
 							member.body,
 							classInfo.fields.map((f) => f.name),
-							accessedFields
+							accessedFields,
+							className
 						);
 					}
 
@@ -598,9 +620,13 @@ function calculateClassDependencies(
 function findFieldAccessesInMethod(
 	node: ts.Node,
 	fields: string[],
-	accessedFields: string[]
+	accessedFields: string[],
+	className: string
 ): void {
-	if (ts.isPropertyAccessExpression(node)) {
+	if (
+		ts.isPropertyAccessExpression(node) &&
+		isOwnReceiver(node.expression, className)
+	) {
 		const propertyName = node.name.text;
 		if (fields.includes(propertyName)) {
 			if (!accessedFields.includes(propertyName)) {
@@ -610,6 +636,14 @@ function findFieldAccessesInMethod(
 	}
 
 	ts.forEachChild(node, (child) =>
-		findFieldAccessesInMethod(child, fields, accessedFields)
+		findFieldAccessesInMethod(child, fields, accessedFields, className)
+	);
+}
+
+// A field of this class is read through `this`, or through the class name for static fields.
+function isOwnReceiver(expression: ts.Expression, className: string): boolean {
+	return (
+		expression.kind === ts.SyntaxKind.ThisKeyword ||
+		(ts.isIdentifier(expression) && expression.text === className)
 	);
 }

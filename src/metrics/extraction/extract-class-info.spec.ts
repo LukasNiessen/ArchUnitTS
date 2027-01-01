@@ -1,5 +1,7 @@
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import { extractClassInfo } from './extract-class-info';
+import { extractClassInfo, extractEnhancedClassInfo } from './extract-class-info';
 import { ClassInfo } from './interface';
 
 describe('extractClassInfo', () => {
@@ -99,8 +101,90 @@ describe('extractClassInfo', () => {
 	});
 
 	it('should throw for non-existent tsconfig', () => {
-		expect(() =>
-			extractClassInfo('/non/existent/tsconfig.json')
-		).toThrow();
+		expect(() => extractClassInfo('/non/existent/tsconfig.json')).toThrow();
+	});
+});
+
+describe('class member extraction order', () => {
+	const fieldOrderTsConfig = path.resolve(
+		__dirname,
+		'..',
+		'..',
+		'..',
+		'test',
+		'metrics',
+		'field-order-project',
+		'tsconfig.json'
+	);
+
+	it('should associate methods with fields declared after them', () => {
+		const classes = extractClassInfo(fieldOrderTsConfig);
+		const fieldAfter = classes.find((c) => c.name === 'FieldAfter');
+
+		expect(fieldAfter).toBeDefined();
+		expect(fieldAfter!.methods).toHaveLength(2);
+		expect(fieldAfter!.methods.find((m) => m.name === 'get')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.methods.find((m) => m.name === 'inc')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.fields.find((f) => f.name === 'count')!.accessedBy).toEqual([
+			'get',
+			'inc',
+		]);
+	});
+
+	it('should associate methods with fields declared after them in enhanced extraction', async () => {
+		const fileResults = await extractEnhancedClassInfo(fieldOrderTsConfig);
+		const fieldAfter = fileResults
+			.flatMap((result) => result.classes)
+			.find((c) => c.name === 'FieldAfter');
+
+		expect(fieldAfter).toBeDefined();
+		expect(fieldAfter!.methods.find((m) => m.name === 'get')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.methods.find((m) => m.name === 'inc')!.accessedFields).toEqual(
+			['count']
+		);
+		expect(fieldAfter!.fields.find((f) => f.name === 'count')!.accessedBy).toEqual([
+			'get',
+			'inc',
+		]);
+	});
+});
+
+describe('anonymous class extraction', () => {
+	it('should extract anonymous default-exported classes in both extractors', async () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archunit-anon-'));
+		try {
+			const tsconfigPath = path.join(tmpDir, 'tsconfig.json');
+			fs.writeFileSync(
+				tsconfigPath,
+				JSON.stringify({
+					compilerOptions: { target: 'ES2020', module: 'commonjs' },
+				})
+			);
+			fs.writeFileSync(
+				path.join(tmpDir, 'anon-service.ts'),
+				'export default class {\n\ta = 1;\n\tb = 2;\n\tm1() { return this.a; }\n\tm2() { return this.b; }\n}\n'
+			);
+
+			const basicClasses = extractClassInfo(tsconfigPath);
+			expect(basicClasses).toHaveLength(1);
+			expect(basicClasses[0].name).toBe('default (anon-service)');
+			expect(basicClasses[0].fields).toHaveLength(2);
+			expect(basicClasses[0].methods).toHaveLength(2);
+
+			const enhancedResults = await extractEnhancedClassInfo(tsconfigPath);
+			const enhancedClasses = enhancedResults.flatMap((r) => r.classes);
+			expect(enhancedClasses).toHaveLength(1);
+			expect(enhancedClasses[0].name).toBe('default (anon-service)');
+			expect(enhancedClasses[0].fields).toHaveLength(2);
+			expect(enhancedClasses[0].methods).toHaveLength(2);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
 	});
 });

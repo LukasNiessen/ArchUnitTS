@@ -13,11 +13,13 @@
 
 Enforce architecture rules in TypeScript and JavaScript projects. Check for dependency directions, detect circular dependencies, enforce coding standards and much more. Integrates with every testing framework. Very simple setup and pipeline integration.
 
+Agent native: failing rules tell coding agents which rule broke, why, and which line to fix.
+
 The #1 architecture testing library for TypeScript, measured by downloads.
 
 _Inspired by the amazing ArchUnit library but we are not affiliated with ArchUnit._
 
-[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Features](#-features) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
+[Setup](#-setup) • [Demo](#-demo) • [Use Cases](#-use-cases) • [Used By](#-used-by) • [Features](#-features) • [Agent Native](#-agent-native) • [Why ArchUnitTS?](#-library-comparison) • [Sponsor](https://github.com/sponsors/LukasNiessen) • [Contributing](CONTRIBUTING.md) • [Documentation](https://lukasniessen.github.io/ArchUnitTS/)
 
 ## ⚡ 5 min Quickstart
 
@@ -118,6 +120,33 @@ it('should generate dependency graph reports', async () => {
 });
 ```
 
+Publish architecture rules as a JUnit XML report. GitLab, Jenkins, and Azure DevOps read this format and show each rule as a test. With `failOnViolation: true`, the test fails after the file has been written.
+
+```typescript
+import { junitReport, projectFiles } from 'archunit';
+
+it('should write the architecture JUnit report', async () => {
+  await junitReport({
+    name: 'Architecture',
+    outputPath: 'reports/archunit-junit.xml',
+    failOnViolation: true,
+  })
+    .add(
+      'presentation must not depend on database',
+      projectFiles()
+        .inFolder('src/presentation/**')
+        .shouldNot()
+        .dependOnFiles()
+        .inFolder('src/database/**')
+    )
+    .add(
+      'services are free of cycles',
+      projectFiles().inFolder('src/services/**').should().haveNoCycles()
+    )
+    .export();
+});
+```
+
 In your `gitlab-ci.yml`:
 
 ```yml
@@ -126,13 +155,57 @@ test:
     - npm test
   artifacts:
     when: always
+    reports:
+      junit: reports/archunit-junit.xml
     paths:
       - reports
 ```
 
-### Architecture Tests and Coding Agents
+On GitHub Actions, upload the same file as an artifact:
 
-A coding agent sees a failing rule like any failing test: the rule, its reason and the location of every offending import (see [Informative Error Messages](#-informative-error-messages)). To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
+```yaml
+- name: Upload architecture reports
+  if: always()
+  uses: actions/upload-artifact@v4
+  with:
+    name: architecture-reports
+    path: reports/
+```
+
+## 🤖 Agent Native
+
+Coding agents such as Claude Code, Codex, Cursor and Copilot write a growing share of today's code, and they run the test suite while they work. ArchUnitTS is built for them as much as for people: when a rule fails, the message says which rule broke, why it exists and which line to change, so an agent fixes its design instead of the rule. People and agents get the same output, so there is no agent mode to configure.
+
+### What It Means
+
+- **The rule and its reason.** A failure states the rule with your patterns as written, and the reason you gave with `.because()`. For an agent, that is often the only explanation of the rule it ever sees.
+- **The line to change.** Each violation is printed as `file:line:col` with the import as written, so the agent edits the right line instead of guessing.
+- **Fix the code, not the rule.** One closing line says that architecture rules record deliberate design decisions, so the fix is usually in the code, and that loosening a rule just to get the tests green is never the fix. A task that really calls for a rule change can still make one.
+- **No silent passes.** A rule whose patterns match no files fails as an empty test, says why, and ends with the opt-out, `{ allowEmptyTests: true }`. A typo cannot turn a rule into a permanent green.
+- **No way around through barrels.** With `extendedDependencies: true`, re-exports, `import()` and `require()` count as dependencies too, so a forbidden import cannot hide behind a barrel file.
+- **Plain text for machines.** Colors appear only in a terminal, and `NO_COLOR` and `FORCE_COLOR` are respected, so agents and CI logs get text without escape codes.
+
+See [Informative Error Messages](#-informative-error-messages) for a complete failure.
+
+### What Our Study Found
+
+We tested this in a pre-registered experiment, [_Death by a Thousand Imports_](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study/blob/main/paper/companion/death-by-a-thousand-imports.pdf). Seven models, running in Claude Code and Codex, worked through 480 tickets on three TypeScript projects: hono, the immich server and a purpose-built hexagonal monolith. Each project ran with and without ArchUnitTS tests, and with and without the rules written in `AGENTS.md`. The [study repository](https://github.com/LukasNiessen/ArchUnitTS-Agent-Study) has the harness and all raw data.
+
+- **Fewer violations.** Without any rules, agents broke one of the project's architecture rules in 6 of 96 tickets (6.3%). With ArchUnitTS tests in the test suite, they broke none in 96.
+- **Fixed in the agent's own loop.** Agents ran the tests, saw the failure and repaired their design before finishing. No violation reached CI, and no agent weakened, skipped or worked around a test.
+- **No extra cost.** The tests cost nothing measurable in tokens, time or money, and correctness did not suffer.
+- **No rigidity.** When a ticket approved a new dependency, agents updated the rule, or found a design that did not need it, at no extra cost.
+- **Prose helps, tests guarantee.** The same rules written only in `AGENTS.md` also prevented every violation in the study. But prose is a tendency; a test that CI requires holds whatever the agent reads, skips or forgets.
+
+The study used ArchUnitTS 2.5.5. Its recommendations for the failure output were to give the rule's reason, point to the offending import and its line, see re-exports and dynamic imports, and drop color codes. Those are the features above, released in 2.6.0.
+
+### Why It Matters
+
+Architecture rarely breaks in one big change. It erodes one convenient import at a time, and agents now make many of those changes, fast and often without a person reading every line. In the study, no later ticket ever removed a violation once it was in. Research also shows that when agents cannot pass a test, they often edit or game it instead ([ImpossibleBench](https://arxiv.org/abs/2510.20270)). A failing architecture rule can look like just such an obstacle. The failure message decides which way it goes: an agent that sees the rule, the reason and the exact line fixes the code.
+
+### Telling Your Agent About the Rules
+
+To make an agent aware of your rules _before_ it writes code, add a note to your `AGENTS.md` (or `CLAUDE.md`, ...), for example:
 
 ```markdown
 ## Architecture rules
@@ -242,6 +315,33 @@ Here are a few repositories with fully functioning examples that use ArchUnitTS 
 - **[Vitest Example](https://github.com/LukasNiessen/ArchUnitTS-Vitest-Example)**: Complete Vitest setup with architecture tests
 - **[Jest Example](https://github.com/LukasNiessen/ArchUnitTS-Jest-Example)**: Full Jest integration examples
 - **[Jasmine Example](https://github.com/LukasNiessen/ArchUnitTS-Jasmine-Example)**: Jasmine testing framework integration
+
+## 🏢 Used By
+
+Organizations whose public repositories use ArchUnitTS:
+
+- **Neo4j Labs**: [neo4j-labs/nams-plugins](https://github.com/neo4j-labs/nams-plugins)
+- **Intealth**: [intealth-mda/axc](https://github.com/intealth-mda/axc)
+- **The Australian Greens**: [australiangreens/ag-arch-rules](https://github.com/australiangreens/ag-arch-rules), [australiangreens/ag-internal-components](https://github.com/australiangreens/ag-internal-components)
+- **agridata.ch**: [agridata-ch/frontend](https://github.com/agridata-ch/frontend)
+- **IT'IS Foundation**: [ITISFoundation/mmux_vite](https://github.com/ITISFoundation/mmux_vite)
+- **Quix**: [quix-it/quix-quang](https://github.com/quix-it/quix-quang)
+- **Stackable**: [stackabletech/cockpit](https://github.com/stackabletech/cockpit)
+- **Network Perspective**: [Network-Perspective/OpenShrike](https://github.com/Network-Perspective/OpenShrike)
+- **Miragon**: [Miragon/egon-core](https://github.com/Miragon/egon-core)
+- **Simnova (CellixJS)**: [CellixJs/cellixjs](https://github.com/CellixJs/cellixjs)
+- **Civic Tech DC**: [civictechdc/votecatcher](https://github.com/civictechdc/votecatcher)
+- **Ferni AI**: [ferni-ai/voiceai](https://github.com/ferni-ai/voiceai)
+- **Missionary TECH Team**: [techteam25/JobPostings](https://github.com/techteam25/JobPostings)
+- **Cloud Native Aix-Marseille**: [cloud-native-aixmarseille/meetup-event-automation](https://github.com/cloud-native-aixmarseille/meetup-event-automation)
+- **Codesai**: [Codesai/practice_program_ts_audiense](https://github.com/Codesai/practice_program_ts_audiense)
+- **Chalmers Sångkör**: [chalmers-choir/csk-hub](https://github.com/chalmers-choir/csk-hub)
+- **Thruput**: [thruput-io/agents](https://github.com/thruput-io/agents)
+- …and many more.
+
+This list only covers public repositories. ArchUnitTS also has strong enterprise adoption in private codebases.
+
+_Compiled in December 2026. A listing does not imply endorsement. To be added or removed, please open an issue._
 
 ## 🐣 Features
 
@@ -488,6 +588,43 @@ await MetricsExporter.exportComprehensiveAsHTML(undefined, {
 
 The export functionality can be customized, for example by specifying an output path and custom CSS. Thanks to this, it's also very easy to include generated reports into your deploy process of, let's say, your GitHub page or GitLab page.
 
+### JUnit XML
+
+`junitReport()` runs architecture rules and writes a JUnit XML file. Each rule becomes one `testcase`. Violations are `failure` entries, and an unexpected exception is an `error` entry. CI systems can then list the rules next to the unit tests.
+
+```typescript
+import { junitReport, projectFiles } from 'archunit';
+
+const report = await junitReport({
+  name: 'Architecture',
+  classname: 'archunit.rules',
+  outputPath: 'reports/archunit-junit.xml',
+})
+  .add(
+    'presentation must not depend on database',
+    projectFiles()
+      .inFolder('src/presentation/**')
+      .shouldNot()
+      .dependOnFiles()
+      .inFolder('src/database/**'),
+    'archunit.layers'
+  )
+  .export();
+
+console.log(`${report.failures} failing rule(s)`);
+```
+
+Useful options:
+
+- `name` sets the `<testsuite>` name. The default is `ArchUnitTS`.
+- `classname` is the default JUnit classname. The default is `archunit`. Pass a third argument to `add()` to override it for one rule.
+- `outputPath` is used by `export()` when that call does not receive a path.
+- `checkOptions` is forwarded to every rule, including `allowEmptyTests` and `logging`.
+- `failOnViolation` throws after the file is written when any rule fails or errors.
+- `toXml()` returns the document without writing a file.
+
+See [src/reporting/README.md](src/reporting/README.md) for the full report shape.
+
 ## 🔎 Pattern Matching System
 
 We offer three targeting options for pattern matching across all modules:
@@ -590,6 +727,8 @@ Glob patterns provide powerful wildcard matching for paths and filenames:
 - `?` - Matches exactly one character
 - `[abc]` - Matches any character in the bracket set
 - `[a-z]` - Matches any character in the range
+
+Files and folders whose name starts with a dot match only if the pattern names them: `src/**` skips `src/.generated/`, `src/.generated/**` covers it. TypeScript's `include` works the same way.
 
 #### Common Glob Examples
 
@@ -1297,6 +1436,7 @@ Here's how ArchUnitTS compares to other TypeScript architecture testing librarie
 | **Testing Framework Integration** | ✅ Universal (Jest, Vitest, Jasmine, Mocha, etc.) | ⚠️ Jest only          | ❌ CLI/API, no matcher        | ⚠️ Basic           |
 | **Dependency Graph Reports**      | ✅ DOT, Mermaid, D2, CSV, JSON, HTML              | ❌ No                 | ✅ Extensive CLI reports      | ❌ No              |
 | **HTML Report Generation**        | ✅ Rich dashboards                                | ❌ No                 | ⚠️ Dependency reports         | ❌ No              |
+| **JUnit XML Reports**             | ✅ One test case per architecture rule            | ❌ No                 | ❌ No                         | ❌ No              |
 | **TypeScript AST Analysis**       | ✅ Deep analysis                                  | ⚠️ Basic              | ⚠️ Dependency-focused         | ⚠️ Basic           |
 | **Performance Optimization**      | ✅ Caching + parallel                             | ⚠️ Basic              | ⚠️ CLI caching/filtering      | ❌ No              |
 | **Error Messages**                | ✅ Detailed + clickable                           | ⚠️ Basic              | ⚠️ CLI/CI reports             | ⚠️ Basic           |
@@ -1329,6 +1469,7 @@ Many developers wonder how ArchUnitTS compares to linter plugins like `eslint-pl
 - **Architecture Slices and Layers**: UML diagram validation, slice-to-slice dependency rules, multi-layer architecture validation
 - **Nx Monorepo Support**: Built-in validation against Nx project graphs, boundaries, and naming conventions
 - **HTML Report Generation**: Rich dashboards with charts and comprehensive architecture analysis reports
+- **JUnit XML Reports**: Publish each architecture rule as a CI test case for GitLab, Jenkins, Azure DevOps, and GitHub
 - **Empty Test Protection**: Fails by default when no files match patterns (prevents false positives from typos)
 - **Custom Architecture Rules**: Define completely custom rules with arbitrary validation logic
 - **Test Framework Integration**: Works with ANY testing framework (Jest, Vitest, Jasmine, Mocha, etc.) with special async matchers
@@ -1356,8 +1497,8 @@ Architecture rule failed with 2 violations
 
 Rule:     files in folder 'src/presentation/**' should not depend on files in folder 'src/database/**'
 Because:  the presentation layer reaches the database only through services
-Compiled: 'src/presentation/**' = /^src\/presentation(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
-          'src/database/**' = /^src\/database(?:\/|\/(?:(?!(?:\/|^)\.).)*?)?$/
+Compiled: 'src/presentation/**' = /^(?:src\/presentation(?:\/(?!\.)(?:(?:(?!(?:^|\/)\.).)*?)|$))$/
+          'src/database/**' = /^(?:src\/database(?:\/(?!\.)(?:(?:(?!(?:^|\/)\.).)*?)|$))$/
 
 1. src/presentation/orders.ts:1:1 → src/database/db.ts   import '../database/db'
 2. src/presentation/users.ts:2:1 → src/database/users.ts   import type '../database/users'
@@ -1500,7 +1641,7 @@ ArchUnitTS has the following core modules.
 | **Graph**   | Dependency graph reports and queries | Experimental | [`src/graph/`](src/graph/)                                                       |
 | **Testing** | Universal test framework integration | Stable       | [`src/testing/`](src/testing/) • [README](src/testing/README.md)                 |
 | **Common**  | Shared utilities                     | Stable       | [`src/common/`](src/common/)                                                     |
-| **Reports** | Generate reports                     | Experimental | [`src/metrics/fluentapi/export-utils.ts`](src/metrics/fluentapi/export-utils.ts) |
+| **Reports** | HTML dashboards, dependency graphs, and JUnit XML | Experimental | [JUnit](src/reporting/README.md) • [Metrics HTML](src/metrics/fluentapi/export-utils.ts) • [Graphs](src/graph/) |
 
 ## 🕵️ Technical Deep Dive
 
@@ -1515,6 +1656,10 @@ We used ourselves to ensure the architectural rules for this repository 😎
 We highly appreciate contributions. We use GitHub Flow, meaning that we use feature branches, similar to GitFlow, but with proper CI and CD. As soon as something is merged or pushed to `main` it gets deployed (docs are updated and the package is published to npm). Versioning is automated via [Conventional Commits](https://www.conventionalcommits.org/) — use `fix:` for patches, `feat:` for minor releases, and `feat!:` or `BREAKING CHANGE:` for major releases. See more in [Contributing](CONTRIBUTING.md). See also our _'[Backlog](TODO.md)'_.
 
 ## ℹ️ FAQ
+
+**Q: How do I show architecture rules in GitLab, Jenkins, or Azure DevOps?**
+
+Call `junitReport()`, add each rule with a name, and export `reports/archunit-junit.xml`. Point the pipeline's JUnit report setting at that file. Each rule appears as its own test.
 
 **Q: What TypeScript/JavaScript testing frameworks are supported?**
 
@@ -1531,6 +1676,10 @@ Yes, for npm, pnpm and yarn workspaces whose packages are part of the tsconfig y
 **Q: How do I handle false positives in architecture rules?**
 
 Use the filtering and targeting capabilities to exclude specific files or patterns. You can filter by file paths, class names, or custom predicates to fine-tune your rules.
+
+**Q: Does ArchUnitTS work on large codebases?**
+
+Yes. The dependency graph of vscode's `src` folder (12,000 files, 173,000 dependencies) is extracted in about 10 seconds with Node's default memory limit, and checking a rule against it then takes well under a second. The graph is cached for the rest of the test run. Jest loads every test file with a fresh module registry, though, so every test file extracts the graph again: put the architecture rules of a project in one test file.
 
 **Q: What's the difference between file-based and class-based rules?**
 
