@@ -135,6 +135,70 @@ describe('transitively depend on files', () => {
 		).toEqual([]);
 	});
 
+	describe('the forbidden files', () => {
+		const fromDomain = () =>
+			projectFiles(project)
+				.inFolder('src/domain/**', { except: { withName: '*.mock.ts' } })
+				.shouldNot()
+				.transitivelyDependOnFiles();
+
+		const toPool = [
+			'src/domain/direct.ts > src/infra/db.ts > src/infra/pool.ts',
+			'src/domain/long.ts > src/shared/short.ts > src/infra/pool.ts',
+			'src/domain/order.ts > src/shared/index.ts > src/infra/pool.ts',
+		];
+		const toDb = [
+			'src/domain/direct.ts > src/infra/db.ts',
+			'src/domain/order.ts > src/shared/index.ts > src/infra/db.ts',
+		];
+
+		it('by name: a file that is not forbidden is a step on the way', async () => {
+			// db.ts is not forbidden here, so chains go on through it to pool.ts
+			const violations = await fromDomain().withName('pool.ts').check();
+
+			expect(chains(violations)).toEqual(toPool);
+		});
+
+		it('by path', async () => {
+			const violations = await fromDomain().inPath('src/infra/db.ts').check();
+
+			expect(chains(violations)).toEqual(toDb);
+		});
+
+		it('chained filters narrow them down: a forbidden file matches all of them', async () => {
+			const byName = fromDomain().inFolder('src/infra/**').withName('pool.ts');
+			const byPath = fromDomain()
+				.inFolder('src/infra/**')
+				.inPath('src/infra/db.ts');
+			const byFolder = fromDomain().withName('*.ts').inFolder('src/infra/**');
+			const noFile = fromDomain().inFolder('src/infra/**').withName('format.ts');
+
+			expect(chains(await byName.check())).toEqual(toPool);
+			expect(chains(await byPath.check())).toEqual(toDb);
+			expect(chains(await byFolder.check())).toEqual(
+				chains(await domainShouldNotReachInfra().check())
+			);
+			// format.ts is not in src/infra
+			const empty = await noFile.check();
+			expect(empty).toHaveLength(1);
+			expect((empty[0] as EmptyTestViolation).selection).toBe('dependencies');
+		});
+
+		it('chained filters appear in the rule and keep its reason', () => {
+			const rule = fromDomain()
+				.inFolder('src/infra/**')
+				.because('the domain stays independent of the database')
+				.withName('pool.ts');
+
+			expect(describeRule(rule)?.rule).toBe(
+				"files in folder 'src/domain/**' except '*.mock.ts' should not transitively depend on files in folder 'src/infra/**' and with name 'pool.ts'"
+			);
+			expect(describeRule(rule)?.reason).toBe(
+				'the domain stays independent of the database'
+			);
+		});
+	});
+
 	it('passes when nothing reaches the forbidden files', async () => {
 		const violations = await projectFiles(project)
 			.inPath('src/domain/clean.ts')
