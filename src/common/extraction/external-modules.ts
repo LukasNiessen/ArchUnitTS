@@ -68,11 +68,13 @@ const BUILTINS = new Set(
 );
 
 /**
- * Whether a bare module specifier names a Node.js built-in, as Node.js resolves it:
- * `fs`, `fs/promises`, but not `test`, which is a built-in only as `node:test`.
+ * Whether a bare module specifier names a Node.js built-in, as Node.js resolves it: by
+ * its exact name, such as `fs` and `fs/promises`. Not `test`, which is a built-in only as
+ * `node:test`, and not `buffer/` or `process/browser`, which name the npm packages
+ * `buffer` and `process`.
  */
 export const isBuiltinModule = (specifier: string): boolean =>
-	BARE_BUILTINS.has(specifier) || BARE_BUILTINS.has(specifier.split('/')[0]);
+	BARE_BUILTINS.has(specifier);
 
 /**
  * npm package names: letters, digits and `-._~`, optionally under a scope, not
@@ -127,8 +129,8 @@ const matchesPathAlias = (
 /**
  * Finds out whether a module specifier names a module from outside the project, from
  * the way TypeScript resolved it:
- * - `node:` specifiers, and bare specifiers that start with the name of a Node.js
- *   built-in, are built-ins, as in Node.js;
+ * - `node:` specifiers, and bare specifiers that are the exact name of a Node.js
+ *   built-in (`fs`, `fs/promises`, not `buffer/`), are built-ins, as in Node.js;
  * - a bare specifier that TypeScript resolved through node_modules names a package,
  *   workspace packages included;
  * - a bare specifier that TypeScript resolved some other way (tsconfig `paths`,

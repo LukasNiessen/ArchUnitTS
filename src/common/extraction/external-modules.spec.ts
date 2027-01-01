@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import {
 	classifyExternalModule,
+	isBuiltinModule,
 	isTypeOnlyReference,
 	namesOfExternalModule,
 	packageNameOf,
@@ -40,6 +41,30 @@ describe('external modules', () => {
 				module: 'test',
 				builtin: false,
 			});
+		});
+
+		it('takes only the exact names of built-ins: buffer/ and process/browser are npm packages', () => {
+			expect(isBuiltinModule('fs')).toBe(true);
+			expect(isBuiltinModule('fs/promises')).toBe(true);
+			expect(isBuiltinModule('buffer/')).toBe(false);
+			expect(isBuiltinModule('process/browser')).toBe(false);
+
+			expect(classifyExternalModule('node:fs', unresolved, [])).toEqual({
+				module: 'node:fs',
+				builtin: true,
+			});
+			expect(classifyExternalModule('fs/promises', throughNodeModules, [])).toEqual(
+				{ module: 'node:fs/promises', builtin: true }
+			);
+			// The buffer package tells browser code to import it as 'buffer/', so that
+			// Node.js does not load the built-in instead
+			expect(classifyExternalModule('buffer/', throughNodeModules, [])).toEqual({
+				module: 'buffer',
+				builtin: false,
+			});
+			expect(
+				classifyExternalModule('process/browser', throughNodeModules, [])
+			).toEqual({ module: 'process', builtin: false });
 		});
 
 		it('names the package of a specifier that TypeScript found in node_modules', () => {
