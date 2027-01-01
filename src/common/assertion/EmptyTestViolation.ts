@@ -96,6 +96,11 @@ export class EmptyTestViolation implements Violation {
 	 * a slice that does not exist. Shown with the violation, so a typo is easy to spot.
 	 */
 	public available?: string[];
+	/**
+	 * Why the patterns select nothing, when the rule can tell, e.g. a glob given where
+	 * only a part of the path is matched. Shown in place of the usual advice.
+	 */
+	public hint?: string;
 
 	constructor(
 		filters: (Filter | string)[],

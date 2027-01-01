@@ -123,7 +123,8 @@ export class ViolationFactory {
 				? [`The ${plural} are ${listed(violation.available)}.`]
 				: []),
 			`This check is deliberate: a rule that selects no ${plural} always passes and protects nothing.`,
-			`Usually the pattern has a typo, or the ${plural} were moved or renamed.`,
+			violation.hint ??
+				`Usually the pattern has a typo, or the ${plural} were moved or renamed.`,
 			'If the selection is meant to be empty, or you have another clear reason, you can turn this check off with { allowEmptyTests: true }.',
 		].join('\n');
 	}
