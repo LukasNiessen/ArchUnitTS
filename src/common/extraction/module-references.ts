@@ -46,7 +46,7 @@ const isDynamicImport = (node: ts.CallExpression): boolean =>
  * Collects the modules a source file depends on.
  *
  * With `complete: false` only top-level `import ... from './x'` and `import './x'`
- * declarations are collected: the graph of ArchUnitTS 2.6 and earlier. This is used for
+ * declarations are collected: the graph of ArchUnitTS 2.x. This is used for
  * files outside the project, such as node_modules, which keeps extraction fast, and for
  * project files with the option `extendedDependencies: false`.
  *
