@@ -7,6 +7,7 @@ import { globToRegExp } from '../../src/common/glob';
 
 /*
  * src/domain/order.ts  → src/shared/index.ts (barrel) → src/infra/db.ts → src/infra/pool.ts
+ *                                                     → src/infra/pool.ts
  * src/domain/direct.ts → src/infra/db.ts
  * src/domain/caller.ts → src/domain/direct.ts
  * src/domain/long.ts   → src/shared/a.ts ⇄ src/shared/c.ts → src/infra/pool.ts
@@ -45,6 +46,16 @@ describe('transitively depend on files', () => {
 			'src/domain/long.ts > src/shared/short.ts > src/infra/pool.ts',
 			'src/domain/order.ts > src/shared/index.ts > src/infra/db.ts',
 		]);
+	});
+
+	it('reports a selected file once when it reaches several forbidden files, with the chain to the nearest', async () => {
+		// Through the barrel, order.ts reaches db.ts and pool.ts in two steps each;
+		// db.ts comes first by path
+		const violations = await domainShouldNotReachInfra().check();
+
+		expect(
+			chains(violations).filter((chain) => chain.startsWith('src/domain/order.ts'))
+		).toEqual(['src/domain/order.ts > src/shared/index.ts > src/infra/db.ts']);
 	});
 
 	it('the direct rule misses the barrel and the longer chains', async () => {
@@ -154,7 +165,7 @@ describe('transitively depend on files', () => {
 			).message();
 		};
 
-		it('one violation per chain, one line per reference on it', async () => {
+		it('one violation per selected file, one line per reference on its chain', async () => {
 			const rule = domainShouldNotReachInfra().because(
 				'the domain stays independent of the database'
 			);

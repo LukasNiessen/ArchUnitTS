@@ -6,7 +6,8 @@ import { matchesAllPatterns } from '../../common/pattern-matching';
 import { Filter } from '../../common/type';
 
 /**
- * A selected file that depends on a forbidden file through a chain of other files.
+ * A selected file that depends on a forbidden file, directly or through other files:
+ * the shortest chain from it to the nearest forbidden file.
  */
 export class ViolatingTransitiveDependency implements Violation {
 	/**
@@ -31,12 +32,21 @@ export class ViolatingTransitiveDependency implements Violation {
 
 /**
  * Finds the selected files that depend on a forbidden file, directly or through other
- * files, with the shortest chain to each forbidden file they reach.
+ * files. Each of them is one violation, with the shortest chain to the nearest
+ * forbidden file it reaches; violations come in the order of the selected files.
  *
  * A chain ends at the first forbidden file on it. It does not go through another
  * selected file either: when `a.ts` and `b.ts` are both selected and `a.ts → b.ts →
- * x.ts` reaches the forbidden `x.ts`, only `b.ts` is reported. Removing that
- * dependency fixes `a.ts` too, and `a.ts` is still reported for chains of its own.
+ * db.ts` reaches the forbidden `db.ts`, only `b.ts` is reported. Removing that
+ * dependency fixes `a.ts` too, and `a.ts` is still reported for chains of its own. A
+ * chain starts with a dependency of the selected file, so a selected file that is
+ * forbidden too is reported for the other forbidden files it reaches, not for itself.
+ * Of several shortest chains, the one to the forbidden file that comes first by path
+ * is reported.
+ *
+ * The time grows with the size of the graph, not with the number of selected files
+ * times it: one search from all forbidden files at once finds the nearest forbidden
+ * files of every file.
  *
  * @param graph the dependency graph, with an edge from every project file to itself
  * @param subjectFilters the files that should not depend on the forbidden ones
@@ -73,6 +83,10 @@ export const gatherTransitiveDependencyViolations = (
 			incoming.set(edge.target, [edge.source]);
 		}
 	}
+	// By path, so that the same code always gives the same chains
+	for (const dependents of incoming.values()) {
+		dependents.sort();
+	}
 
 	const sources = [...files]
 		.filter((file) => matchesAllPatterns(file, subjectFilters))
@@ -87,64 +101,124 @@ export const gatherTransitiveDependencyViolations = (
 		return [new EmptyTestViolation(targetFilters, undefined, false, 'dependencies')];
 	}
 
-	// Only files that lead to a forbidden file are worth visiting
-	const leading = new Set(forbidden);
-	const pending = [...forbidden];
-	for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
-		for (const dependent of incoming.get(file) ?? []) {
-			if (!leading.has(dependent)) {
-				leading.add(dependent);
-				pending.push(dependent);
-			}
-		}
-	}
-
 	const selected = new Set(sources);
+	const nearest = nearestForbiddenFiles(forbidden, selected, incoming);
 	const violations: ViolatingTransitiveDependency[] = [];
 	for (const source of sources) {
-		if (!leading.has(source)) {
-			continue;
-		}
-		// Breadth-first, so that the first chain found to a file is a shortest one
-		const previous = new Map<string, string>();
-		const queue = [source];
-		for (let index = 0; index < queue.length; index++) {
-			const file = queue[index];
-			for (const target of outgoing.get(file)?.keys() ?? []) {
-				if (target === source || previous.has(target) || !leading.has(target)) {
-					continue;
-				}
-				previous.set(target, file);
-				if (forbidden.has(target)) {
-					violations.push(
-						new ViolatingTransitiveDependency(
-							chainTo(target, source, previous, outgoing)
-						)
-					);
-				} else if (!selected.has(target)) {
-					queue.push(target);
-				}
+		// The chain starts with a dependency of the selected file itself
+		let best: { first: string; reach: Reach } | undefined;
+		for (const first of outgoing.get(source)?.keys() ?? []) {
+			// None for a selected file that is not forbidden: it is reported itself
+			const reach = nearest.get(first)?.find((known) => known.end !== source);
+			if (
+				reach !== undefined &&
+				(best === undefined || isCloser(reach, first, best))
+			) {
+				best = { first, reach };
 			}
+		}
+		if (best !== undefined) {
+			violations.push(
+				new ViolatingTransitiveDependency(
+					chainOf(source, best.first, best.reach, nearest, outgoing)
+				)
+			);
 		}
 	}
 	return violations;
 };
 
-const chainTo = (
-	target: string,
+/** A forbidden file that a file leads to. */
+type Reach = {
+	/** The forbidden file */
+	end: string;
+	/** The number of dependencies from the file to the forbidden one */
+	steps: number;
+	/** The next file on the way, none for the forbidden file itself */
+	next?: string;
+};
+
+/**
+ * The nearest forbidden files of every file that leads to one through files that are
+ * neither selected nor forbidden, as a chain does: one breadth-first search from all
+ * forbidden files at once, against the direction of the dependencies.
+ *
+ * A file keeps its two nearest forbidden files, as a selected file that is forbidden too
+ * needs the nearest one other than itself. The forbidden files start in the order of
+ * their paths, so of several that are equally near, the first by path is found first.
+ */
+const nearestForbiddenFiles = (
+	forbidden: ReadonlySet<string>,
+	selected: ReadonlySet<string>,
+	incoming: ReadonlyMap<string, string[]>
+): Map<string, Reach[]> => {
+	const nearest = new Map<string, Reach[]>();
+	const queue: [string, Reach][] = [];
+	for (const file of [...forbidden].sort()) {
+		const reach: Reach = { end: file, steps: 0 };
+		nearest.set(file, [reach]);
+		queue.push([file, reach]);
+	}
+	for (let index = 0; index < queue.length; index++) {
+		const [file, reach] = queue[index];
+		for (const dependent of incoming.get(file) ?? []) {
+			if (selected.has(dependent) || forbidden.has(dependent)) {
+				continue;
+			}
+			const reaches = nearest.get(dependent) ?? [];
+			if (
+				reaches.length === 2 ||
+				reaches.some((known) => known.end === reach.end)
+			) {
+				continue;
+			}
+			const found: Reach = { end: reach.end, steps: reach.steps + 1, next: file };
+			reaches.push(found);
+			nearest.set(dependent, reaches);
+			queue.push([dependent, found]);
+		}
+	}
+	return nearest;
+};
+
+/**
+ * Whether a chain that starts with `first` is better than the best one so far: shorter,
+ * or as short and to a forbidden file that comes first by path, or to the same one with
+ * a first step that comes first by path.
+ */
+const isCloser = (
+	reach: Reach,
+	first: string,
+	best: { first: string; reach: Reach }
+): boolean =>
+	reach.steps !== best.reach.steps
+		? reach.steps < best.reach.steps
+		: reach.end !== best.reach.end
+			? reach.end < best.reach.end
+			: first < best.first;
+
+const chainOf = (
 	source: string,
-	previous: Map<string, string>,
-	outgoing: Map<string, Map<string, Edge[]>>
+	first: string,
+	reach: Reach,
+	nearest: ReadonlyMap<string, Reach[]>,
+	outgoing: ReadonlyMap<string, ReadonlyMap<string, Edge[]>>
 ): ProjectedEdge[] => {
-	const chain: ProjectedEdge[] = [];
-	for (let file = target; file !== source;) {
-		const before = previous.get(file) as string;
-		chain.unshift({
-			sourceLabel: before,
-			targetLabel: file,
-			cumulatedEdges: outgoing.get(before)?.get(file) ?? [],
-		});
-		file = before;
+	const step = (from: string, to: string): ProjectedEdge => ({
+		sourceLabel: from,
+		targetLabel: to,
+		cumulatedEdges: outgoing.get(from)?.get(to) ?? [],
+	});
+	const chain = [step(source, first)];
+	let file = first;
+	let at: Reach = reach;
+	while (at.next !== undefined) {
+		const next: string = at.next;
+		const end: string = at.end;
+		chain.push(step(file, next));
+		file = next;
+		// Every file on the way keeps the forbidden file that it leads to
+		at = nearest.get(next)?.find((known) => known.end === end) as Reach;
 	}
 	return chain;
 };

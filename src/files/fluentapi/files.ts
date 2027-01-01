@@ -115,8 +115,8 @@ export class NegatedMatchPatternFileConditionBuilder {
 
 	/**
 	 * Forbids depending on files directly or through other files, for example through
-	 * a barrel file: `domain/order.ts → shared/index.ts → infra/db.ts`. Each violation
-	 * shows the whole chain.
+	 * a barrel file: `domain/order.ts → shared/index.ts → infra/db.ts`. There is one
+	 * violation per selected file, with the shortest chain to the nearest forbidden file.
 	 *
 	 * @example
 	 * ```typescript
@@ -448,8 +448,8 @@ export class TransitiveDependOnFileConditionBuilder {
 
 /**
  * Selected files must not depend on the given files, directly or through other files.
- * A violation is reported for each selected file and forbidden file it reaches, with
- * the shortest chain between them. Chains end at the first forbidden file and do not
+ * One violation is reported per selected file that reaches a forbidden file, with the
+ * shortest chain to the nearest one. Chains end at the first forbidden file and do not
  * go through other selected files, which are reported themselves.
  */
 export class TransitiveDependOnFileCondition extends ArchRule implements Checkable {

@@ -405,14 +405,14 @@ it('the domain should not reach the database, not even through other files', asy
 });
 ```
 
-`dependOnFiles()` checks the files that a file references itself. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. Each violation is the shortest chain from a selected file to a forbidden one, one line per reference:
+`dependOnFiles()` checks the files that a file references itself. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. There is one violation per selected file, with the shortest chain to the nearest forbidden file, one line per reference:
 
 ```
 1. src/domain/order.ts:1:1 → src/shared/index.ts   import '../shared'
    src/shared/index.ts:2:1 → src/infra/db.ts   export from '../infra/db'
 ```
 
-A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains.
+A chain ends at the first forbidden file, and it does not go through other selected files: those are reported with their own chains. If a file reaches more forbidden files, the next one shows up once this chain is cut.
 
 ### External Modules and package.json
 
