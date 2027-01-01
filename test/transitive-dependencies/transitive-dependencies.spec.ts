@@ -11,7 +11,7 @@ import { globToRegExp } from '../../src/common/glob';
  * src/domain/direct.ts → src/infra/db.ts
  * src/domain/caller.ts → src/domain/direct.ts
  * src/domain/long.ts   → src/shared/a.ts ⇄ src/shared/c.ts → src/infra/pool.ts
- *                      → src/shared/short.ts → src/infra/pool.ts
+ *                      → src/shared/short.ts (import and import()) → src/infra/pool.ts
  * src/domain/clean.ts  → src/shared/format.ts
  * src/domain/order.mock.ts → src/infra/pool.ts (test-only code)
  */
@@ -89,15 +89,20 @@ describe('transitively depend on files', () => {
 
 	it('keeps the references behind each step of the chain', async () => {
 		const violations = await domainShouldNotReachInfra().check();
+		const long = violations[1] as ViolatingTransitiveDependency;
 		const order = violations[2] as ViolatingTransitiveDependency;
+		const references = (violation: ViolatingTransitiveDependency): string[][] =>
+			violation.chain.map((edge) =>
+				edge.cumulatedEdges.map((e) => `${e.line}:${e.column} ${e.specifier}`)
+			);
 
 		expect(order.source).toBe('src/domain/order.ts');
 		expect(order.target).toBe('src/infra/db.ts');
-		expect(
-			order.chain.map((edge) =>
-				edge.cumulatedEdges.map((e) => `${e.line}:${e.column} ${e.specifier}`)
-			)
-		).toEqual([['1:1 ../shared'], ['2:1 ../infra/db']]);
+		expect(references(order)).toEqual([['1:1 ../shared'], ['2:1 ../infra/db']]);
+		expect(references(long)).toEqual([
+			['2:1 ../shared/short', '7:9 ../shared/short'],
+			['1:1 ../infra/pool'],
+		]);
 	});
 
 	it('fails as an empty test when no file is selected or forbidden', async () => {
@@ -165,7 +170,7 @@ describe('transitively depend on files', () => {
 			).message();
 		};
 
-		it('one violation per selected file, one line per reference on its chain', async () => {
+		it('one violation per selected file, one line per reference on its chain, a step with several references once', async () => {
 			const rule = domainShouldNotReachInfra().because(
 				'the domain stays independent of the database'
 			);
@@ -183,7 +188,10 @@ describe('transitively depend on files', () => {
 					`          'src/infra/**' = ${globToRegExp('src/infra/**')}`,
 					'',
 					`1. ${P}src/domain/direct.ts:1:1 → ${P}src/infra/db.ts   import '../infra/db'`,
-					`2. ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
+					// A step with two imports: once, its imports under it
+					`2. ${P}src/domain/long.ts → ${P}src/shared/short.ts`,
+					`     ${P}src/domain/long.ts:2:1 → ${P}src/shared/short.ts   import '../shared/short'`,
+					`     ${P}src/domain/long.ts:7:9 → ${P}src/shared/short.ts   import('../shared/short')`,
 					`   ${P}src/shared/short.ts:1:1 → ${P}src/infra/pool.ts   import '../infra/pool'`,
 					`3. ${P}src/domain/order.ts:1:1 → ${P}src/shared/index.ts   import '../shared'`,
 					`   ${P}src/shared/index.ts:2:1 → ${P}src/infra/db.ts   export from '../infra/db'`,
