@@ -12,6 +12,8 @@ import { writtenPattern, writtenPatterns } from '../regex-factory';
  *   class or an interface
  * - `dependencies`: the files the checked files' dependencies point to
  * - `slices`: the slices a slice rule names, in `containDependency()` or a diagram
+ * - `filesWithPackageJson`: the files the rule checks, which only counts files that
+ *   belong to a package.json
  */
 export type EmptyTestSelection =
 	| 'files'
@@ -19,7 +21,8 @@ export type EmptyTestSelection =
 	| 'filesWithClasses'
 	| 'filesWithTypes'
 	| 'dependencies'
-	| 'slices';
+	| 'slices'
+	| 'filesWithPackageJson';
 
 /**
  * The noun and the role of an empty selection, for messages.
@@ -57,6 +60,12 @@ export const describeEmptySelection = (
 				singular: 'slice',
 				plural: 'slices',
 				role: 'the slices this rule names',
+			};
+		case 'filesWithPackageJson':
+			return {
+				singular: 'file with a package.json',
+				plural: 'files with a package.json',
+				role: 'the files this rule checks',
 			};
 		default:
 			return {

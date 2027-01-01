@@ -16,6 +16,12 @@ export type ModuleReference = {
 	line: number;
 	/** 1-based column of the statement or call that references the module */
 	column: number;
+	/**
+	 * Set for `import { type A } from './x'` and `export { type A } from './x'`: every
+	 * name is a type, so TypeScript drops the statement, unless compiler options such as
+	 * `verbatimModuleSyntax` keep it as `import {} from './x'`.
+	 */
+	typeOnlyNames?: true;
 };
 
 const literalText = (node: ts.Node | undefined): string | undefined => {
@@ -33,6 +39,15 @@ const literalText = (node: ts.Node | undefined): string | undefined => {
 const importDeclarationSpecifier = (
 	declaration: ts.ImportDeclaration
 ): string | undefined => (declaration.moduleSpecifier as { text?: string }).text;
+
+/** Whether every name in `{ type A, type B }` is a type; false for `{}`. */
+const onlyTypeNames = (
+	names: ts.NamedImportBindings | ts.NamedExportBindings | undefined
+): boolean =>
+	names !== undefined &&
+	(ts.isNamedImports(names) || ts.isNamedExports(names)) &&
+	names.elements.length > 0 &&
+	names.elements.every((element) => element.isTypeOnly);
 
 const isRequireCall = (node: ts.CallExpression): boolean =>
 	ts.isIdentifier(node.expression) &&
@@ -71,7 +86,8 @@ export const collectModuleReferences = (
 	const add = (
 		node: ts.Node,
 		specifier: string | undefined,
-		importKinds: ImportKind[]
+		importKinds: ImportKind[],
+		typeOnlyNames = false
 	): void => {
 		if (specifier === undefined) {
 			return;
@@ -84,15 +100,21 @@ export const collectModuleReferences = (
 			importKinds,
 			line: position.line + 1,
 			column: position.character + 1,
+			...(typeOnlyNames ? { typeOnlyNames: true } : {}),
 		});
 	};
 
 	ts.forEachChild(sourceFile, (statement) => {
 		if (ts.isImportDeclaration(statement)) {
+			const clause = statement.importClause;
 			add(
 				statement,
 				importDeclarationSpecifier(statement),
-				determineImportKinds(statement)
+				determineImportKinds(statement),
+				clause !== undefined &&
+					!clause.isTypeOnly &&
+					clause.name === undefined &&
+					onlyTypeNames(clause.namedBindings)
 			);
 		} else if (!options.complete) {
 			return;
@@ -100,7 +122,8 @@ export const collectModuleReferences = (
 			add(
 				statement,
 				literalText(statement.moduleSpecifier),
-				determineReExportKinds(statement)
+				determineReExportKinds(statement),
+				!statement.isTypeOnly && onlyTypeNames(statement.exportClause)
 			);
 		} else if (
 			ts.isImportEqualsDeclaration(statement) &&

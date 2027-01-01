@@ -12,6 +12,8 @@ import {
 	ViolatingNode,
 	ViolatingCycle,
 	ViolatingFileDependency,
+	ViolatingTransitiveDependency,
+	ViolatingExternalModuleDependency,
 	CustomFileViolation,
 } from '../../files/assertion';
 import { ViolatingEdge } from '../../slices/assertion';
@@ -57,6 +59,12 @@ export class ViolationFactory {
 		}
 		if (violation instanceof ViolatingCycle) {
 			return this.projectedEdges(violation.cycle, inProject);
+		}
+		if (violation instanceof ViolatingTransitiveDependency) {
+			return this.chain(violation.chain, inProject);
+		}
+		if (violation instanceof ViolatingExternalModuleDependency) {
+			return this.externalModule(violation, inProject);
 		}
 		if (violation instanceof ViolatingEdge) {
 			const edge = violation.projectedEdge;
@@ -149,6 +157,28 @@ export class ViolationFactory {
 			.join('\n');
 	}
 
+	/**
+	 * One line per step of a chain. A step with several imports shows its first import,
+	 * with the others indented under it, so that they do not look like more steps and
+	 * the violation still starts with `path:line:col`.
+	 */
+	private static chain(
+		steps: ProjectedEdge[],
+		inProject: (file: string) => string
+	): string {
+		return steps
+			.flatMap((step) => {
+				const [first, ...others] = step.cumulatedEdges;
+				return first !== undefined && others.length > 0
+					? [
+							this.edge(first, inProject),
+							...others.map((edge) => `  ${this.edge(edge, inProject)}`),
+						]
+					: [this.projectedEdges([step], inProject)];
+			})
+			.join('\n');
+	}
+
 	private static edge(edge: Edge, inProject: (file: string) => string): string {
 		const sourceFile = ColorUtils.blue(inProject(edge.source));
 		const source =
@@ -160,6 +190,34 @@ export class ViolationFactory {
 				? `   ${ColorUtils.dim(referenceAsWritten(edge.specifier, edge.importKinds ?? []))}`
 				: '';
 		return `${source} ${ColorUtils.gray('→')} ${ColorUtils.blue(inProject(edge.target))}${reference}`;
+	}
+
+	/**
+	 * Where a file uses an external module: the module by name, not the file it
+	 * resolves to, e.g. `src/ui/orders.ts:3:1 → kysely   import 'kysely'`. Then why the
+	 * file may not use it, unless the rule forbids the module by name: the package.json
+	 * that does not allow it, or that it is not in the allowed list.
+	 */
+	private static externalModule(
+		violation: ViolatingExternalModuleDependency,
+		inProject: (file: string) => string
+	): string {
+		const { reference } = violation;
+		const source = `${ColorUtils.blue(inProject(reference.source))}${ColorUtils.gray(`:${reference.line}:${reference.column}`)}`;
+		const line = `${source} ${ColorUtils.gray('→')} ${ColorUtils.blue(reference.module)}   ${ColorUtils.dim(referenceAsWritten(reference.specifier, reference.importKinds))}`;
+		const packageJson = ColorUtils.blue(
+			violation.packageJson !== undefined
+				? inProject(violation.packageJson)
+				: 'package.json'
+		);
+		switch (violation.kind) {
+			case 'devDependencies':
+				return `${line}   only a devDependency in ${packageJson}`;
+			case 'undeclared':
+				return `${line}   not listed in ${packageJson}`;
+			default:
+				return violation.isNegated ? line : `${line}   not in the allowed list`;
+		}
 	}
 
 	private static measured(filePath: string, measurement: string): string {
