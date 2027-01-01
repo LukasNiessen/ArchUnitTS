@@ -284,6 +284,16 @@ If you're not using Jest, Vitest or Jasmine, we do not have special syntax suppo
 
 https://github.com/user-attachments/assets/426f7b47-5157-4e92-98a3-f5ab4f7a388a
 
+## ⬆️ Upgrading From 2.x
+
+ArchUnitTS 3.0 closes gaps where a rule passed although the code broke it. After updating, some rules can fail: each failure points to a real dependency or to a pattern that never selected anything.
+
+- **Every kind of dependency counts.** Re-exports and barrel files, `import()`, `require()`, `import x = require()` and `import('x').Type` now count in dependency, cycle and slice rules, in the dependency metrics and in `projectGraph()`. Cycle rules can find more cycles. Fix the code, as the failure message suggests. `{ extendedDependencies: false }` restores the 2.x graph.
+- **Workspace packages are part of the project.** An import of another workspace package by name, such as `@acme/db`, is a dependency on that package's files, so cycle and slice rules see it. The same holds for packages added with `npm link`. Packages in `node_modules` stay external.
+- **Slice names are whole folder names.** `definedBy('src/(**)')` puts `src/user-profile/x.ts` into the slice `user-profile`, no longer `user`. A rule that names a cut-off slice fails as an empty test that lists the slice names.
+- **`*` outside `(**)` throws** in slice patterns, for example `definedBy('src/**/(**)')`. The message suggests the pattern to use, here `src/(**)/`.
+- **More empty tests.** Cycle, slice, Nx and distance rules fail when their patterns select nothing. Correct the pattern, remove the rule, or pass `{ allowEmptyTests: true }` if the selection is meant to be empty. `distance().inFolder()` and `forFile()` match a part of the path, not a glob: write `'src/domain'`, not `'src/domain/**'`.
+
 ## 🐹 Use Cases
 
 Many common uses cases are covered in our examples folder. Note that they are not fully working repositories but code snippets. Here is an overview.
