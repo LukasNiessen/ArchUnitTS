@@ -109,6 +109,20 @@ export class NegatedMatchPatternFileConditionBuilder {
 
 	constructor(readonly filesShouldCondition: FilesShouldCondition) {}
 
+	/**
+	 * Forbids depending on the files that match. A file is not reported for the
+	 * edge the graph gives it to itself, so the same folder on both sides checks
+	 * that the files in it do not import one another.
+	 *
+	 * @example
+	 * ```typescript
+	 * projectFiles()
+	 *   .inFolder('src/api/ports/**')
+	 *   .shouldNot()
+	 *   .dependOnFiles()
+	 *   .inFolder('src/api/ports/**');
+	 * ```
+	 */
 	public dependOnFiles(): DependOnFileConditionBuilder {
 		return new DependOnFileConditionBuilder(this);
 	}

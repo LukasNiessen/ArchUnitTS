@@ -159,6 +159,31 @@ describe('dependOnFiles', () => {
 				'object and subject patterns must be set'
 			);
 		});
+
+		it('does not report a file as depending on itself when the source and target are the same folder', () => {
+			const ports = /^src\/api\/ports\//;
+			const edges = [
+				simpleEdge('src/api/ports/car-port.ts', 'src/api/ports/car-port.ts'),
+				simpleEdge('src/api/ports/bike-port.ts', 'src/api/ports/bike-port.ts'),
+				simpleEdge('src/api/ports/car-port.ts', 'src/api/ports/bike-port.ts'),
+			];
+			const violations = gatherDependOnFileViolations(
+				edges,
+				[{ regExp: ports, options: { target: 'path' } }],
+				[{ regExp: ports, options: { target: 'path' } }],
+				true
+			);
+
+			expect(violations).toMatchObject([
+				{
+					dependency: {
+						sourceLabel: 'src/api/ports/car-port.ts',
+						targetLabel: 'src/api/ports/bike-port.ts',
+					},
+					isNegated: true,
+				},
+			]);
+		});
 	});
 
 	describe('when not negated', () => {

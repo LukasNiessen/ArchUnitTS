@@ -48,6 +48,13 @@ export const gatherDependOnFileViolations = (
 	const isInTarget = new Set(edgesInTarget);
 	const violatingEdgesFilter = isNegated
 		? (edge: ProjectedEdge) => {
+				// The graph gives every file an edge to itself so a file with no
+				// imports is still in it. That edge is not an import, so a
+				// shouldNot() whose source and target both contain the file
+				// must not report the file as depending on itself.
+				if (edge.sourceLabel === edge.targetLabel) {
+					return false;
+				}
 				return isInSource.has(edge) && isInTarget.has(edge);
 			}
 		: (edge: ProjectedEdge) => {
