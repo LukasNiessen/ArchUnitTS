@@ -405,7 +405,7 @@ it('the domain should not reach the database, not even through other files', asy
 });
 ```
 
-`dependOnFiles()` checks the files that a file references itself. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. There is one violation per selected file, with the shortest chain to the nearest forbidden file, one line per reference:
+`dependOnFiles()` checks the files that a file references itself. A file is not reported for the edge the graph gives it to itself, so the same folder on both sides of `shouldNot().dependOnFiles()` checks that those files do not import one another. `transitivelyDependOnFiles()` follows the references of those files too, so a dependency through a barrel file or a helper fails the rule. There is one violation per selected file, with the shortest chain to the nearest forbidden file, one line per reference:
 
 ```
 1. src/domain/order.ts:1:1 → src/shared/index.ts   import '../shared'
